@@ -5,7 +5,7 @@ import { BONES } from '../sim/skeleton.ts';
 import type { MotionState, Phase, Team, Vec3 } from '../sim/types.ts';
 
 /**
- * The state of a match, packed small enough to send 30 times a second to every player.
+ * The state of a match, packed small enough to send 20 times a second to every player.
  *
  * It holds everything the rules need to carry on from that moment, so a client can load it and
  * predict forwards. Only ragdoll limbs are for show: clients draw them but do not simulate them.

@@ -13,9 +13,7 @@ export interface Settings {
   invertY: boolean;
   shake: boolean;
   quality: Quality | 'auto';
-  master: number;
-  effects: number;
-  crowd: number;
+  volume: number;
   muted: boolean;
 }
 
@@ -31,9 +29,7 @@ const DEFAULTS: Settings = {
   invertY: false,
   shake: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   quality: 'auto',
-  master: 0.8,
-  effects: 0.9,
-  crowd: 0.6,
+  volume: 0.6,
   muted: false,
 };
 

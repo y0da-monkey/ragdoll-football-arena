@@ -1,5 +1,4 @@
 import { DT } from '../../../shared/tuning.ts';
-import { clamp } from '../../../shared/sim/math.ts';
 import { idleInput, type GameEvent } from '../../../shared/sim/types.ts';
 import { playMatchSound } from '../audio/matchSounds.ts';
 import type { Sound } from '../audio/Sound.ts';
@@ -72,10 +71,8 @@ export class Game {
       camera.shakeScale = settings.shake ? 1 : 0;
       camera.update(shown, me.motion.pos, Math.hypot(me.player.vel.x, me.player.vel.z));
     }
-    const { score, clock, ball } = session.match;
+    const { score, clock } = session.match;
     world.machine.setScore(score[0], score[1], clockText(clock));
-    // The crowd gets louder as the ball nears a goal, and louder still when somebody shoots.
-    this.sound.setMood(clamp((Math.abs(ball.pos.x) - 7) / 11 + (ball.state === 'shot' ? 0.4 : 0), 0, 1));
     this.hud?.update(view, world.stage.camera, session.connected);
   }
 
@@ -117,7 +114,7 @@ export class Game {
     const { phase, phaseTime } = this.session.match;
     if (phase === 'kickoff') {
       const second = Math.floor(phaseTime);
-      if (this.phase !== `kickoff${second}`) this.sound.countdown(false);
+      if (this.phase !== `kickoff${second}`) this.sound.countdown();
       if (!this.phase.startsWith('kickoff')) this.faceUpfield();
       this.phase = `kickoff${second}`;
     } else {

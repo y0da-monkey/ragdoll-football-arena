@@ -12,7 +12,6 @@ export class Screens {
   constructor(private readonly root: HTMLElement, sound: Sound) {
     const pressable = (e: Event) => (e.target as Element).closest?.('button, a, [role=radio], input');
     root.addEventListener('click', (e) => pressable(e) && sound.click());
-    root.addEventListener('pointerover', (e) => pressable(e) && !pressable(e)!.contains((e as PointerEvent).relatedTarget as Node) && sound.hover());
     window.addEventListener('keydown', (e) => this.key(e));
   }
 

@@ -92,6 +92,32 @@ try {
     assert.notEqual((await look(solo)).phaseTime, paused.phaseTime, 'time should run again after resuming');
   });
 
+  await step('sound: kicks can be heard, and nothing hums or hisses in between', async () => {
+    const [, idle, kick] = await solo.evaluate(async () => {
+      const { ctx, master } = app.sound as unknown as { ctx: AudioContext; master: GainNode };
+      const meter = ctx.createAnalyser();
+      meter.fftSize = 16384; // a third of a second, so that a slow test machine misses nothing
+      master.connect(meter);
+      const wave = new Float32Array(meter.fftSize);
+      const loudest: number[] = [];
+      app.game.paused = true;
+      // Let everything ring out, listen to the silence, then to a kick.
+      for (const [seconds, power] of [[1.5, 0], [1, 0], [0.3, 1]]) {
+        let peak = 0;
+        if (power) app.sound.kick(power);
+        for (const end = ctx.currentTime + seconds; ctx.currentTime < end; await new Promise((r) => setTimeout(r, 10))) {
+          meter.getFloatTimeDomainData(wave);
+          for (const v of wave) peak = Math.max(peak, Math.abs(v));
+        }
+        loudest.push(peak);
+      }
+      app.game.paused = false;
+      return loudest;
+    });
+    assert.ok(idle < 0.001, `silence expected between sounds, heard ${idle.toFixed(3)}`);
+    assert.ok(kick > 0.05, `a kick should be audible, heard ${kick.toFixed(3)}`);
+  });
+
   await step('offline: a match against AI reaches full time and offers a rematch', async () => {
     await solo.evaluate(() => (app.game.session.match.clock = 0.5));
     await solo.evaluate(() => (app.game.session.match.score = [2, 1]));

@@ -48,7 +48,7 @@ export function choice<T extends string | number>(label: string, options: [T, st
   return h('div', { class: 'field' }, h('span', {}, label), row);
 }
 
-const slider = (label: string, key: 'sensitivity' | 'master' | 'effects' | 'crowd', min: number, max: number) =>
+const slider = (label: string, key: 'sensitivity' | 'volume', min: number, max: number) =>
   h(
     'label',
     { class: 'field' },
@@ -122,10 +122,8 @@ export function settingsScreen(actions: Pick<MenuActions, 'back'>) {
     actions.back,
     slider('Mouse speed', 'sensitivity', 0.2, 3),
     toggle('Invert up and down', 'invertY'),
-    slider('Main volume', 'master', 0, 1),
-    slider('Effects', 'effects', 0, 1),
-    slider('Crowd', 'crowd', 0, 1),
-    toggle('Mute everything', 'muted'),
+    slider('Volume', 'volume', 0, 1),
+    toggle('Mute', 'muted'),
     choice<Quality | 'auto'>(
       'Graphics',
       [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
