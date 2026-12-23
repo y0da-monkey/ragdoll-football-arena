@@ -45,15 +45,43 @@ const HINGES: Record<string, [number, number]> = {
 
 const { AngX, AngY, AngZ } = RAPIER.JointAxis;
 
-/** The limp version of a player: eleven bodies held together by joints. Switched off while standing. */
+/** How a body is moving at the moment it goes limp. */
+export interface Fall {
+  pelvis: Vec3;
+  yaw: number;
+  /** Tipped forward by this much: 0 for a standing player, more at the end of a dive. */
+  pitch: number;
+  velocity: Vec3;
+  /** Angular velocity of the whole body, so it tumbles as one before the limbs take over. */
+  spin: Vec3;
+}
+
+/**
+ * The limp version of a player: eleven bodies held together by joints. It only exists while the
+ * player is down, because the physics engine spends time on every body, even on ones at rest.
+ */
 export class Ragdoll {
   readonly bodies: RAPIER.RigidBody[];
 
-  constructor(world: RAPIER.World, id: number) {
-    this.bodies = BONES.map((_, i) => {
+  constructor(private readonly world: RAPIER.World, id: number, fall: Fall) {
+    const { pelvis, velocity, spin } = fall;
+    const turn = multiplyQuat(quatAboutY(fall.yaw), quatAboutX(fall.pitch));
+    this.bodies = BONES.map((bone, i) => {
       const { radius, half, mass } = LIMBS[i];
+      const r = rotateByQuat(bone.center[0], bone.center[1] - PELVIS_HEIGHT, bone.center[2], turn);
       const body = world.createRigidBody(
-        RAPIER.RigidBodyDesc.dynamic().setAngularDamping(1.1).setLinearDamping(0.1).setCanSleep(false).setEnabled(false),
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(pelvis.x + r.x, Math.max(radius, pelvis.y + r.y), pelvis.z + r.z)
+          .setRotation(turn)
+          .setLinvel(
+            velocity.x + spin.y * r.z - spin.z * r.y,
+            velocity.y + spin.z * r.x - spin.x * r.z,
+            velocity.z + spin.x * r.y - spin.y * r.x,
+          )
+          .setAngvel(spin)
+          .setAngularDamping(1.1)
+          .setLinearDamping(0.1)
+          .setCanSleep(false),
       );
       const shape = half ? RAPIER.ColliderDesc.capsule(half, radius) : RAPIER.ColliderDesc.ball(radius);
       world.createCollider(shape.setMass(mass).setFriction(0.9).setRestitution(0.35).setCollisionGroups(GROUPS.ragdoll(id)), body);
@@ -90,31 +118,8 @@ export class Ragdoll {
     });
   }
 
-  /**
-   * Switch on, starting from an upright pose (or tipped forward by `pitch`, for a dive).
-   * `spin` is an angular velocity for the whole body, so it tumbles as one before the limbs take over.
-   */
-  start(pelvis: Vec3, yaw: number, pitch: number, velocity: Vec3, spin: Vec3) {
-    const turn = multiplyQuat(quatAboutY(yaw), quatAboutX(pitch));
-    BONES.forEach((bone, i) => {
-      const r = rotateByQuat(bone.center[0], bone.center[1] - PELVIS_HEIGHT, bone.center[2], turn);
-      const body = this.bodies[i];
-      body.setEnabled(true);
-      body.setTranslation({ x: pelvis.x + r.x, y: Math.max(LIMBS[i].radius, pelvis.y + r.y), z: pelvis.z + r.z }, true);
-      body.setRotation(turn, true);
-      body.setLinvel(
-        {
-          x: velocity.x + spin.y * r.z - spin.z * r.y,
-          y: velocity.y + spin.z * r.x - spin.x * r.z,
-          z: velocity.z + spin.x * r.y - spin.y * r.x,
-        },
-        true,
-      );
-      body.setAngvel(spin, true);
-    });
-  }
-
-  stop() {
-    for (const body of this.bodies) body.setEnabled(false);
+  /** Take the ragdoll out of the world. Its colliders and joints go with it. */
+  remove() {
+    for (const body of this.bodies) this.world.removeRigidBody(body);
   }
 }

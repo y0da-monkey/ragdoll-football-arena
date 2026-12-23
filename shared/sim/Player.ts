@@ -84,12 +84,14 @@ export class Player {
   private jumpHeld = false;
   private tackleHeld = false;
 
-  /** `ragdoll` is null in a match that only predicts what the server will say. */
+  /** Exists only while the player is limp, and never in a match that just predicts what the server will say. */
+  ragdoll: Ragdoll | null = null;
+
   constructor(
     private readonly world: RAPIER.World,
     readonly id: number,
     readonly team: Team,
-    readonly ragdoll: Ragdoll | null = new Ragdoll(world, id),
+    private readonly predicted: boolean,
   ) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().lockRotations().setCanSleep(false));
     world.createCollider(
@@ -178,7 +180,7 @@ export class Player {
 
     if (this.limp) {
       this.jumpHeld = this.input.jump;
-      if (!this.ragdoll) return; // the server decides when they get up
+      if (this.predicted) return; // the server decides when they get up
       const settled = Math.hypot(this.vel.x, this.vel.y, this.vel.z) < RAGDOLL.settleSpeed;
       if (this.stateTime > (settled ? this.minDown : this.maxDown)) this.getUp(events);
       return;
@@ -203,11 +205,10 @@ export class Player {
 
   /** Read the results of the physics step back. */
   sync(events?: GameEvent[]) {
-    const limp = this.limp && this.ragdoll;
-    const body = limp ? limp.bodies[0] : this.body;
+    const body = this.ragdoll?.bodies[0] ?? this.body;
     Object.assign(this.pos, body.translation());
     const v = body.linvel();
-    if (limp && events) this.noticeThud(v, events);
+    if (this.ragdoll && events) this.noticeThud(v, events);
     Object.assign(this.vel, v);
   }
 
@@ -236,8 +237,9 @@ export class Player {
     this.charge = 0;
     this.wantedKick = null;
     this.body.setEnabled(false);
+    this.ragdoll?.remove();
     const pelvis = { x: this.pos.x, y: Math.max(0.35, this.pos.y - HALF_HEIGHT + PELVIS_HEIGHT), z: this.pos.z };
-    this.ragdoll?.start(pelvis, this.yaw, pitch, velocity, spin);
+    if (!this.predicted) this.ragdoll = new Ragdoll(this.world, this.id, { pelvis, yaw: this.yaw, pitch, velocity, spin });
     Object.assign(this.pos, pelvis);
     Object.assign(this.vel, velocity);
   }
@@ -255,7 +257,8 @@ export class Player {
   }
 
   private standUp(x: number, y: number, z: number) {
-    this.ragdoll?.stop();
+    this.ragdoll?.remove();
+    this.ragdoll = null;
     this.body.setEnabled(true);
     this.body.setTranslation({ x, y, z }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -283,15 +286,13 @@ export class Player {
   }
 
   private updateGrounded(dt: number, events: GameEvent[]) {
-    const ray = new RAPIER.Ray(this.pos, { x: 0, y: -1, z: 0 });
-    const reach = HALF_HEIGHT + 0.08;
-    const hit = this.world.castRay(ray, reach, true, undefined, GROUPS.groundRay, undefined, this.body);
     const wasGrounded = this.grounded;
-    this.grounded = hit !== null && this.vel.y < 1.5;
+    // The pitch is flat, so height is all there is to check. Somebody's head does not count as ground.
+    this.grounded = this.pos.y < HALF_HEIGHT + 0.08 && this.vel.y < 1.5;
     this.airTime = this.grounded ? 0 : this.airTime + dt;
     if (!this.grounded) this.fallSpeed = Math.max(0, -this.vel.y);
     if (!this.grounded || wasGrounded || this.state === 'diving') return;
-    if (this.fallSpeed > RAGDOLL.landingSpeed && this.vulnerable && this.ragdoll) {
+    if (this.fallSpeed > RAGDOLL.landingSpeed && this.vulnerable && !this.predicted) {
       const dir = yawToDir(this.yaw);
       this.knockDown({ x: dir.x * 2, y: 1.5, z: dir.z * 2 }, 'landing', null, events);
     } else {

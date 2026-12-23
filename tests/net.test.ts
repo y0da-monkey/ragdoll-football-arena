@@ -128,7 +128,7 @@ function connected(delay: number) {
         ack = next.seq;
       }
       server.step();
-      if (tick % 2 === 0) {
+      if (tick % 3 === 0) {
         const bytes = encodeSnapshot(takeSnapshot(server, tick));
         stampSnapshot(bytes, ack, queue.length);
         toClient.push({ at: tick + delay, bytes });
@@ -173,4 +173,31 @@ test('your own kick moves the ball at once, long before the server confirms it',
   for (let t = 0; t < 20; t++) link.tick(aim);
   expect(link.server.ball.vel.x).toBeGreaterThan(8);
   expect(near(link.predictor.match.ball.pos, link.server.ball.pos)).toBeLessThan(17 * DT * 20);
+});
+
+test('other players glide across the screen, even with 100 ms of lag', () => {
+  const link = connected(3);
+  const bots = new Bots(link.server, 'normal', 5);
+  const jumps: number[] = [];
+  const last = new Map<number, { x: number; z: number; dx: number; dz: number }>();
+  for (let t = 0; t < 60 * 45; t++) {
+    link.tick(idleInput());
+    bots.update([1, 2, 3, 4, 5]);
+    if (link.server.phase !== 'playing' || t < 60) {
+      last.clear(); // line-ups are supposed to be sudden
+      continue;
+    }
+    link.predictor.match.players.slice(1).forEach((p) => {
+      const x = p.pos.x + p.drawOffset.x;
+      const z = p.pos.z + p.drawOffset.z;
+      const before = last.get(p.id);
+      const dx = before ? x - before.x : 0;
+      const dz = before ? z - before.z : 0;
+      if (before) jumps.push(Math.hypot(dx - before.dx, dz - before.dz) / DT);
+      last.set(p.id, { x, z, dx, dz });
+    });
+  }
+  jumps.sort((a, b) => a - b);
+  // Sudden changes of speed in m/s. A sprinter braking hard makes about 1 per tick; 20 looks like teleporting.
+  expect(jumps[Math.floor(jumps.length * 0.99)]).toBeLessThan(6);
 });

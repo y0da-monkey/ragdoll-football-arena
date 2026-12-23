@@ -12,11 +12,12 @@ export interface Place {
 export class Lobby {
   readonly rooms = new Map<string, Room>();
 
-  constructor(private readonly maxRooms: number, private readonly times: RoomTimes) {}
+  /** `hasCapacity` says whether this server can run another match without slowing down the others. */
+  constructor(private readonly hasCapacity: () => boolean, private readonly times: RoomTimes) {}
 
-  /** Open a new room, or return null when the server has as many as it can run smoothly. */
+  /** Open a new room, or return null when the server is too busy. */
   create(isPublic: boolean): Room | null {
-    if (this.rooms.size >= this.maxRooms) return null;
+    if (!this.hasCapacity()) return null;
     let code: string;
     do {
       code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');

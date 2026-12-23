@@ -252,11 +252,33 @@ test('after full time a rematch starts when everyone wants one', async () => {
   server.lobby.rooms.get(host.room.code)!.match!.score = [2, 1];
   await guest.roomIs('results', (r) => r.state === 'results');
   expect(guest.messages.some((m) => m.t === 'stats')).toBe(true);
-  expect(guest.snapshots.at(-1)!.winner).toBe(0);
+  await guest.until('the winner', () => guest.snapshots.at(-1)!.winner === 0);
   host.send({ t: 'ready', ready: true });
   guest.send({ t: 'ready', ready: true });
   await guest.roomIs('second match', (r) => r.state === 'match' && r.round === 2);
   await guest.until('fresh score', () => guest.snapshots.at(-1)!.score.join() === '0,0');
+});
+
+test('a full server says so instead of leaving people hanging', async () => {
+  await server.close();
+  server = await startServer({ port: 0, maxPlayers: 1 });
+  await connect('Ada');
+  const late = new TestClient(new WebSocket(`ws://localhost:${server.port}`));
+  clients.push(late);
+  await late.until('told', () => errorOf(late) === 'busy');
+});
+
+test('one website can be allowed and others kept out', async () => {
+  await server.close();
+  server = await startServer({ port: 0, allowedOrigins: ['https://good.example'] });
+  const attempt = (origin: string) =>
+    new Promise((resolve) => {
+      const socket = new WebSocket(`ws://localhost:${server.port}`, { origin });
+      socket.on('open', () => (socket.terminate(), resolve('in')));
+      socket.on('error', () => resolve('out'));
+    });
+  expect(await attempt('https://good.example')).toBe('in');
+  expect(await attempt('https://evil.example')).toBe('out');
 });
 
 test('an outdated client is told to reload', async () => {

@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
+import type { ServerMessage } from '../shared/net/messages.ts';
 import { loadPhysics } from '../shared/sim/physics.ts';
 import { Client } from './Client.ts';
 import { Lobby } from './Lobby.ts';
@@ -29,6 +30,8 @@ export interface RunningServer {
 }
 
 const HEARTBEAT_MS = 10_000;
+/** Above this share of one processor core, no new rooms are opened: better a polite "full" than a slideshow for all. */
+const BUSY_LOAD = 0.85;
 
 /** Start the multiplayer server: a tiny web page for health checks, WebSockets for playing, and the game loop. */
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -37,11 +40,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   const started = performance.now();
   const now = () => (performance.now() - started) / 1000;
-  // Everyone could be alone with bots in a room of their own, so allow a room per two players, within reason.
-  const lobby = new Lobby(Math.ceil(maxPlayers / 2), { reconnectSeconds, resultSeconds });
+  let load = 0;
+  const lobby = new Lobby(() => load < BUSY_LOAD, { reconnectSeconds, resultSeconds });
   const clients = new Set<Client>();
   const perAddress = new Map<string, number>();
-  let load = 0;
 
   const status = () => ({ players: lobby.players, rooms: lobby.rooms.size, maxPlayers, load: Math.round(load * 100) / 100 });
 
@@ -59,12 +61,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     maxPayload: 1024,
     verifyClient: ({ origin, req }: { origin: string; req: IncomingMessage }, done: (ok: boolean, code?: number) => void) => {
       if (allowedOrigins.length && !allowedOrigins.includes(origin)) return done(false, 403);
-      if (clients.size >= maxPlayers) return done(false, 503);
       if ((perAddress.get(addressOf(req)) ?? 0) >= maxPerAddress) return done(false, 429);
       done(true);
     },
   });
   sockets.on('connection', (socket, request) => {
+    if (clients.size >= maxPlayers) {
+      socket.send(JSON.stringify({ t: 'error', code: 'busy' } satisfies ServerMessage));
+      socket.close();
+      return;
+    }
     const address = addressOf(request);
     perAddress.set(address, (perAddress.get(address) ?? 0) + 1);
     const client = new Client(socket, lobby, now);
@@ -83,18 +89,18 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const loop = () => {
     const begin = performance.now();
     if (begin - due > 250) due = begin; // the machine was asleep or badly overloaded: skip, do not sprint
-    while (due <= begin) {
-      const tickStart = performance.now();
-      lobby.step(now());
-      // 1 means every bit of the time available for a tick is being used.
-      load += ((performance.now() - tickStart) / STEP_MS - load) * 0.01;
-      due += STEP_MS;
-    }
+    for (; due <= begin; due += STEP_MS) lobby.step(now());
     timer = setTimeout(loop, Math.max(0, due - performance.now()));
   };
   loop();
 
-  const everySecond = setInterval(() => clients.forEach((c) => c.refillBudget()), 1000);
+  let measured = performance.eventLoopUtilization();
+  const everySecond = setInterval(() => {
+    for (const client of clients) client.refillBudget();
+    // How much of the last second this process was busy, averaged a little.
+    load += (performance.eventLoopUtilization(measured).utilization - load) * 0.3;
+    measured = performance.eventLoopUtilization();
+  }, 1000);
   const heartbeat = setInterval(() => {
     for (const socket of sockets.clients) socket.ping();
     for (const client of clients) client.checkPulse();

@@ -21,6 +21,4 @@ export const GROUPS = {
   ball: groups(BALL, 0xffff),
   player: groups(PLAYER, STATIC | BALL | PLAYER),
   ragdoll: (id: number) => groups(ragdoll(id), STATIC | BALL | (ALL_RAGDOLLS & ~ragdoll(id))),
-  /** For the ray that looks for ground under a player's feet. */
-  groundRay: groups(PLAYER, STATIC | PLAYER),
 };

@@ -33,7 +33,11 @@ export class Client implements Connection {
   }
 
   send(message: ServerMessage) {
-    if (this.socket.readyState === this.socket.OPEN) this.socket.send(JSON.stringify(message));
+    this.sendText(JSON.stringify(message));
+  }
+
+  sendText(text: string) {
+    if (this.socket.readyState === this.socket.OPEN) this.socket.send(text);
   }
 
   sendBytes(bytes: Uint8Array) {

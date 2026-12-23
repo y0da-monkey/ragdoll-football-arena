@@ -8,8 +8,8 @@ import { encodeSnapshot, stampSnapshot, takeSnapshot } from '../shared/net/snaps
 import { Match } from '../shared/sim/Match.ts';
 import { idleInput, type GameEvent, type PlayerInput, type Team } from '../shared/sim/types.ts';
 
-/** Ticks between snapshots: 2 means 30 a second. */
-const SNAPSHOT_EVERY = 2;
+/** Ticks between snapshots: 3 means 20 a second. Clients fill the gaps by predicting. */
+const SNAPSHOT_EVERY = 3;
 /** With no news from a player for this long they stop running, and after longer the AI takes over. */
 const COAST_TICKS = TICK_RATE / 4;
 const TAKEOVER_TICKS = TICK_RATE * 3;
@@ -17,11 +17,13 @@ const TAKEOVER_TICKS = TICK_RATE * 3;
 const MAX_QUEUE = 12;
 const QUEUE_AFTER_SKIP = 4;
 /** Clients work these out for themselves from the ball and player movement. */
-const LOCAL_EVENTS = new Set<GameEvent['type']>(['bounce', 'land', 'jump']);
+const LOCAL_EVENTS = new Set<GameEvent['type']>(['bounce', 'land', 'jump', 'getup']);
 
 /** Where a member's messages go. Null while they are disconnected. */
 export interface Connection {
   send(message: ServerMessage): void;
+  /** A message that is already JSON, for sending the same thing to several people. */
+  sendText(text: string): void;
   sendBytes(bytes: Uint8Array): void;
 }
 
@@ -174,7 +176,7 @@ export class Room {
       if (!m.connection && now - m.lostAt > this.times.reconnectSeconds) this.leave(m);
     }
     const { match, bots } = this;
-    if (!match || !bots) return;
+    if (!match || !bots || !this.present.length) return; // nobody watching: hold the match until someone is back
     this.tick++;
 
     for (const m of this.members) this.applyInput(m, match);
@@ -269,7 +271,8 @@ export class Room {
   }
 
   private broadcast(message: ServerMessage) {
-    for (const m of this.members) m.connection?.send(message);
+    const text = JSON.stringify(message);
+    for (const m of this.members) m.connection?.sendText(text);
   }
 }
 

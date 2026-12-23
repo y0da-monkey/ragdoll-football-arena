@@ -11,14 +11,16 @@
     "dev": "vite client",
     "dev:server": "tsx watch server/index.ts",
     "build": "vite build client",
-    "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server/index.js --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
+    "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server/index.js --alias:@dimforge/rapier3d-compat=@dimforge/rapier3d-simd-compat --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
     "start:server": "node dist/server/index.js",
+    "loadtest": "npm run -s build:server && tsx tools/loadtest.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "tsx tests/browser/run.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
+    "@dimforge/rapier3d-simd-compat": "0.21.0",
     "@fontsource/bagel-fat-one": "^5.3.1",
     "@fontsource/barlow-semi-condensed": "^5.3.1",
     "obscenity": "^0.4.6",

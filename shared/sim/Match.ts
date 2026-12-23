@@ -54,10 +54,12 @@ export class Match {
     this.predicted = options.predicted ?? false;
     this.clock = this.duration;
     this.world.timestep = DT;
+    // Half the default. Dolls stay in one piece all the same, and a server can run far more matches.
+    this.world.numSolverIterations = 2;
     addArenaColliders(this.world);
     this.ball = new Ball(this.world);
     // Players 0-2 are the home team, 3-5 the away team.
-    this.players = [0, 1, 2, 3, 4, 5].map((id) => new Player(this.world, id, id < 3 ? 0 : 1, this.predicted ? null : undefined));
+    this.players = [0, 1, 2, 3, 4, 5].map((id) => new Player(this.world, id, id < 3 ? 0 : 1, this.predicted));
     this.restart();
   }
 

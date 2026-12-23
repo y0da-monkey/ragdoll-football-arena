@@ -7,8 +7,8 @@ import { decodeSnapshot, loadSnapshot, type Snapshot } from './snapshot.ts';
 
 /** Bigger jumps than this are shown at once: somebody was moved for a kick-off, not mispredicted. */
 const SNAP_DISTANCE = 2.5;
-/** How quickly corrections are blended away, per second. */
-const SMOOTHING = 11;
+/** How quickly corrections are blended away: most of it within a quarter of a second. Higher is truer but jerkier. */
+const SMOOTHING = 9;
 /** With this many inputs unanswered (one second) the connection is stuck, and old ones are given up on. */
 const MAX_PENDING = 60;
 
@@ -40,6 +40,8 @@ export class Predictor {
   private seq = 0;
   private inbox: Snapshot | null = null;
   private lastTick = -1;
+  /** How fast each `drawOffset` is changing. Players first, the ball last. */
+  private readonly drift: Vec3[] = Array.from({ length: 7 }, () => ({ x: 0, y: 0, z: 0 }));
   private readonly limp: (LimpBlend | null)[] = [null, null, null, null, null, null];
   private ticksBetween = 2;
   private sinceSnapshot = 0;
@@ -87,8 +89,8 @@ export class Predictor {
 
     const { match } = this;
     const things = [...match.players, match.ball];
-    const before = things.map((t) => ({ ...t.pos }));
-    const wasLimp = match.players.map((p) => p.limp);
+    const before = things.map((t) => ({ pos: { ...t.pos }, vel: { ...t.vel } }));
+    const stateBefore = match.players.map((p) => p.state);
     this.noteLimbs(s);
 
     loadSnapshot(match, s);
@@ -96,15 +98,24 @@ export class Predictor {
     for (const { input } of this.pending) this.advance(input);
 
     things.forEach((t, i) => {
-      const switched = i < 6 && wasLimp[i] !== match.players[i].limp;
-      const dx = before[i].x - t.pos.x;
-      const dy = switched ? 0 : before[i].y - t.pos.y; // capsule and pelvis sit at different heights
-      const dz = before[i].z - t.pos.z;
-      const error = Math.hypot(dx, dy, dz);
-      if (i === this.localId) this.lastCorrection = error;
+      const was = stateBefore[i];
+      const state = match.players[i]?.state;
+      if (was === 'ragdoll' && state === 'ragdoll') return; // moveLimbs already keeps these smooth
+      const error = { x: before[i].pos.x - t.pos.x, y: before[i].pos.y - t.pos.y, z: before[i].pos.z - t.pos.z };
+      if ((was === 'ragdoll') !== (state === 'ragdoll')) error.y = 0; // capsule and pelvis sit at different heights
+      if (i === this.localId) this.lastCorrection = Math.hypot(error.x, error.y, error.z);
+
       const o = t.drawOffset;
-      if (error > SNAP_DISTANCE || Math.hypot(o.x + dx, o.y + dy, o.z + dz) > SNAP_DISTANCE) Object.assign(o, { x: 0, y: 0, z: 0 });
-      else Object.assign(o, { x: o.x + dx, y: o.y + dy, z: o.z + dz });
+      const v = this.drift[i];
+      add(o, error);
+      if (Math.hypot(o.x, o.y, o.z) > SNAP_DISTANCE) {
+        Object.assign(o, { x: 0, y: 0, z: 0 });
+        Object.assign(v, o);
+      } else if (state && was === state) {
+        // A running player should not change speed in a single frame either. Kicks and falls may.
+        const vel = before[i].vel;
+        add(v, { x: vel.x - t.vel.x, y: vel.y - t.vel.y, z: vel.z - t.vel.z });
+      }
     });
   }
 
@@ -142,14 +153,22 @@ export class Predictor {
     });
   }
 
+  /** Pull every offset back to zero like a well-damped spring: no jumps, no overshoot. */
   private fadeOffsets() {
-    const keep = Math.exp(-SMOOTHING * DT);
-    for (const { drawOffset: o } of [...this.match.players, this.match.ball]) {
-      o.x *= keep;
-      o.y *= keep;
-      o.z *= keep;
-    }
+    [...this.match.players, this.match.ball].forEach(({ drawOffset: o }, i) => {
+      const v = this.drift[i];
+      for (const axis of ['x', 'y', 'z'] as const) {
+        v[axis] += (-SMOOTHING * SMOOTHING * o[axis] - 2 * SMOOTHING * v[axis]) * DT;
+        o[axis] += v[axis] * DT;
+      }
+    });
   }
+}
+
+function add(a: Vec3, b: Vec3) {
+  a.x += b.x;
+  a.y += b.y;
+  a.z += b.z;
 }
 
 /** Blend two rotations. Straight-line blending is fine for the small steps between snapshots. */
