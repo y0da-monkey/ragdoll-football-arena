@@ -137,21 +137,28 @@ export class MatchView {
   private readonly marker = new PlayerMarker();
   private readonly camera = new THREE.Vector3();
 
-  constructor(private readonly match: Match, private readonly localId: number) {
-    this.players = match.players.map((p) => new PlayerView(p, p.id));
+  /** `looks` says which doll each player wears. `localId` is null when nobody at this screen is playing. */
+  constructor(private readonly match: Match, looks: number[], private readonly localId: number | null) {
+    this.players = match.players.map((p) => new PlayerView(p, looks[p.id]));
     this.ball = new BallView(match.ball);
+    this.marker.group.visible = localId !== null;
     this.group.add(...this.players.map((p) => p.doll.root), this.ball.group, this.marker.group, this.effects.group);
   }
 
   get me() {
-    return this.players[this.localId];
+    return this.localId === null ? null : this.players[this.localId];
   }
 
-  /** Call after every simulation tick. */
-  afterTick() {
+  dispose() {
+    for (const p of this.players) p.doll.dispose();
+    this.group.removeFromParent();
+  }
+
+  /** Call after every simulation tick, with what happened in it. */
+  afterTick(events: GameEvent[]) {
     for (const p of this.players) p.remember();
     this.ball.remember();
-    for (const e of this.match.events) this.react(e);
+    for (const e of events) this.react(e);
   }
 
   /** Call once per drawn frame. `alpha` is how far we are between the last two ticks. */
@@ -160,7 +167,7 @@ export class MatchView {
     const kicker = this.match.ball.lastKick?.player;
     this.ball.update(alpha, camera, kicker === undefined ? null : this.match.players[kicker].team);
     for (const p of this.players) p.update(alpha, dt, this.ball.pos, this.effects);
-    this.marker.update(this.me.motion.pos, this.ball.pos, aim, this.me.player.charge, dt);
+    if (this.me) this.marker.update(this.me.motion.pos, this.ball.pos, aim, this.me.player.charge, dt);
     this.effects.update(dt);
   }
 
@@ -200,6 +207,13 @@ export class MatchView {
         break;
       case 'goal':
         effects.confetti(this.match.ball.pos, e.team);
+        for (const p of this.players) p.animator.mood = p.player.team === e.team ? 'cheer' : 'sulk';
+        break;
+      case 'kickoff':
+        for (const p of this.players) p.animator.mood = 'play';
+        break;
+      case 'fulltime':
+        for (const p of this.players) p.animator.mood = e.winner === null ? 'play' : p.player.team === e.winner ? 'cheer' : 'sulk';
         break;
     }
   }

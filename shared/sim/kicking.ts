@@ -26,7 +26,7 @@ export function updateKicking(p: Player, players: Player[], ball: Ball, dt: numb
 
   const want = p.wantedKick;
   if (!want) return;
-  if (p.kickCooldown === 0 && inReach(p, ball)) {
+  if (canKick(p, ball)) {
     if (want.kind === 'shot') shoot(p, ball, want.power, events);
     else pass(p, players, ball, events);
     p.kickCooldown = KICK.cooldown;
@@ -40,7 +40,9 @@ export function updateKicking(p: Player, players: Player[], ball: Ball, dt: numb
   }
 }
 
-function inReach(p: Player, ball: Ball) {
+/** Is the ball close enough to kick right now? The HUD lights up the crosshair with this too. */
+export function canKick(p: Player, ball: Ball) {
+  if (p.state !== 'playing' || p.kickCooldown > 0) return false;
   const dx = ball.pos.x - p.pos.x;
   const dz = ball.pos.z - p.pos.z;
   // Measure from the nearest point of the body, so headers and low balls both count.

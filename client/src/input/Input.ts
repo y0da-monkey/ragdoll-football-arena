@@ -1,4 +1,5 @@
 import type { PlayerInput } from '../../../shared/sim/types.ts';
+import { settings } from '../settings.ts';
 
 /** Physical keys (so WASD stays in place on every keyboard layout) and what they do. */
 const KEYS = {
@@ -12,11 +13,13 @@ const KEYS = {
 };
 const GAME_KEYS = new Set([...Object.values(KEYS).flat(), 'KeyQ', 'Tab']);
 
+/** Radians of camera turn per pixel of mouse movement, at normal sensitivity. */
+const TURN_RATE = 0.0023;
+
 /** Keyboard and mouse. The mouse is captured while playing, and dragging works where that is not allowed. */
 export class Input {
-  /** Radians of camera turn per pixel of mouse movement. */
-  sensitivity = 0.0023;
-  invertY = false;
+  /** Filled in by the on-screen controls on phones. `y` is forwards. */
+  readonly touch = { x: 0, y: 0, sprint: false, held: new Set<'shoot' | 'pass' | 'tackle' | 'jump'>() };
   onLook: (yaw: number, pitch: number) => void = () => {};
   onPause: () => void = () => {};
   onBallCam: () => void = () => {};
@@ -38,7 +41,7 @@ export class Input {
       if (!this.playing || !(this.locked || e.buttons)) return;
       // Some browsers report one huge jump when the mouse is captured.
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
-      this.onLook(-e.movementX * this.sensitivity, (this.invertY ? 1 : -1) * e.movementY * this.sensitivity);
+      this.turn(e.movementX, e.movementY);
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     // Browsers release the mouse when Escape is pressed, without telling the page about the key.
@@ -51,10 +54,17 @@ export class Input {
     return document.pointerLockElement === this.canvas;
   }
 
+  /** Turn the camera by a mouse or finger movement in pixels. */
+  turn(dx: number, dy: number) {
+    const rate = TURN_RATE * settings.sensitivity;
+    this.onLook(-dx * rate, (settings.invertY ? 1 : -1) * dy * rate);
+  }
+
   /** Start or stop listening for the game. Menus get normal keyboard behaviour back. */
   setPlaying(on: boolean) {
     this.playing = on;
     this.down.clear();
+    this.touch.held.clear();
     if (on) this.capture();
     else if (this.locked) document.exitPointerLock();
   }
@@ -62,25 +72,26 @@ export class Input {
   /** Read the controls. Directions are turned from "as seen by the camera" into world space. */
   sample(yaw: number, pitch: number): PlayerInput {
     const held = (codes: string[]) => codes.some((c) => this.down.has(c));
-    const ahead = Number(held(KEYS.forward)) - Number(held(KEYS.back));
-    const right = Number(held(KEYS.right)) - Number(held(KEYS.left));
-    const length = Math.hypot(ahead, right) || 1;
+    const { touch } = this;
+    const ahead = Number(held(KEYS.forward)) - Number(held(KEYS.back)) + touch.y;
+    const right = Number(held(KEYS.right)) - Number(held(KEYS.left)) + touch.x;
+    const length = Math.max(1, Math.hypot(ahead, right));
     return {
       moveX: (Math.sin(yaw) * ahead - Math.cos(yaw) * right) / length,
       moveZ: (Math.cos(yaw) * ahead + Math.sin(yaw) * right) / length,
       yaw,
       pitch,
-      sprint: held(KEYS.sprint),
-      jump: held(KEYS.jump),
-      tackle: held(KEYS.tackle),
-      shoot: this.down.has('Mouse0'),
-      pass: this.down.has('Mouse2'),
+      sprint: held(KEYS.sprint) || touch.sprint,
+      jump: held(KEYS.jump) || touch.held.has('jump'),
+      tackle: held(KEYS.tackle) || touch.held.has('tackle'),
+      shoot: this.down.has('Mouse0') || touch.held.has('shoot'),
+      pass: this.down.has('Mouse2') || touch.held.has('pass'),
     };
   }
 
   private capture() {
-    // Rejected in some embedded pages; dragging with a button held still turns the camera there.
-    Promise.resolve(this.canvas.requestPointerLock()).catch(() => {});
+    // Missing on phones and rejected in some embedded pages; dragging still turns the camera there.
+    Promise.resolve(this.canvas.requestPointerLock?.()).catch(() => {});
   }
 
   private key(e: KeyboardEvent, pressed: boolean) {

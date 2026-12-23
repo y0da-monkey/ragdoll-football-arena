@@ -40,7 +40,7 @@ export class Match {
   stats: PlayerStats[] = [];
 
   private readonly world = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 });
-  private readonly duration: number;
+  readonly duration: number;
   private kickoffs = 0;
   private concededBy: Team | null = null;
 
