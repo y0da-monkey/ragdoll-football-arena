@@ -11,7 +11,7 @@ import type { Player } from './Player.ts';
  * rolls away.
  */
 export function updatePossession(ball: Ball, players: Player[], dt: number) {
-  for (const p of players) if (gapTo(p, ball) < 0.06) ball.touchedBy(p.id);
+  for (const p of players) if (p.standing && gapTo(p, ball) < 0.06) ball.touchedBy(p.id);
 
   const close = players.filter((p) => canControl(p, ball));
   const contested = close.some((p) => p.team !== close[0].team);
@@ -35,7 +35,7 @@ function gapTo(p: Player, ball: Ball) {
 const flatDistance = (p: Player, ball: Ball) => Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z);
 
 function canControl(p: Player, ball: Ball) {
-  if (!p.grounded || p.kickCooldown > 0 || ball.pos.y > 1) return false;
+  if (p.state !== 'playing' || !p.grounded || p.kickCooldown > 0 || ball.pos.y > 1) return false;
   const distance = flatDistance(p, ball);
   if (distance > DRIBBLE.radius) return false;
   const relative = Math.hypot(ball.vel.x - p.vel.x, ball.vel.y, ball.vel.z - p.vel.z);

@@ -7,6 +7,8 @@ export class Ball {
   readonly body: RAPIER.RigidBody;
   readonly pos: Vec3 = { x: 0, y: BALL.radius, z: 0 };
   readonly vel: Vec3 = { x: 0, y: 0, z: 0 };
+  /** Velocity just before the latest physics step, so contacts can tell how hard they were. */
+  readonly approach: Vec3 = { x: 0, y: 0, z: 0 };
 
   /** Id of the player dribbling it, or null while the ball is loose. */
   owner: number | null = null;
@@ -69,11 +71,12 @@ export class Ball {
       this.body.setLinvel({ x: this.vel.x * k, y: this.vel.y * k, z: this.vel.z * k }, true);
     }
     Object.assign(this.vel, this.body.linvel());
+    Object.assign(this.approach, this.vel);
   }
 
   /** Runs after every physics step: read the result back and notice bounces. */
   sync(events?: GameEvent[]) {
-    const before = { ...this.vel };
+    const before = this.approach;
     Object.assign(this.pos, this.body.translation());
     Object.assign(this.vel, this.body.linvel());
     const jolt = Math.hypot(this.vel.x - before.x, this.vel.y - before.y, this.vel.z - before.z);

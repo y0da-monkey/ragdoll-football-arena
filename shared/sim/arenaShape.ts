@@ -43,3 +43,21 @@ export function wallFrame(w: WallSegment) {
     outZ: -dx / length,
   };
 }
+
+/** Move a point the shortest way so that a circle around it fits inside the arena (goals included). */
+export function keepInside(x: number, z: number, radius: number) {
+  if (Math.abs(x) > L - radius && Math.abs(z) < G) {
+    const limitX = L + ARENA.goalDepth - radius;
+    const limitZ = G - radius;
+    return { x: Math.min(limitX, Math.max(-limitX, x)), z: Math.min(limitZ, Math.max(-limitZ, z)) };
+  }
+  for (const wall of WALLS) {
+    const f = wallFrame(wall);
+    const over = (x - f.midX) * f.outX + (z - f.midZ) * f.outZ + radius;
+    if (over > 0) {
+      x -= f.outX * over;
+      z -= f.outZ * over;
+    }
+  }
+  return { x, z };
+}

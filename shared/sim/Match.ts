@@ -1,6 +1,7 @@
 import { DT, GRAVITY } from '../tuning.ts';
 import { addArenaColliders } from './arenaColliders.ts';
 import { Ball } from './Ball.ts';
+import { updateContacts } from './contacts.ts';
 import { updateKicking } from './kicking.ts';
 import { RAPIER } from './physics.ts';
 import { Player } from './Player.ts';
@@ -36,8 +37,9 @@ export class Match {
     for (const p of players) updateKicking(p, players, ball, DT, this.events);
     ball.applyDrag(DT);
     this.world.step();
-    for (const p of players) p.sync();
+    for (const p of players) p.sync(this.events);
     ball.sync(this.events);
+    updateContacts(players, ball, this.events);
     this.checkGoal();
   }
 

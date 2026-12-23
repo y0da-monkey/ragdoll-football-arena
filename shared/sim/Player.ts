@@ -1,21 +1,34 @@
-import { KICK, PLAYER } from '../tuning.ts';
-import { dirToYaw, turnTowards } from './math.ts';
+import { KICK, PLAYER, RAGDOLL, TACKLE } from '../tuning.ts';
+import { keepInside } from './arenaShape.ts';
+import { dirToYaw, turnTowards, yawToDir } from './math.ts';
 import { GROUPS, RAPIER } from './physics.ts';
-import { idleInput, type GameEvent, type KickKind, type Team, type Vec3 } from './types.ts';
+import { Ragdoll } from './Ragdoll.ts';
+import { PELVIS_HEIGHT } from './skeleton.ts';
+import { idleInput, type FallCause, type GameEvent, type KickKind, type PlayerState, type Team, type Vec3 } from './types.ts';
 
 const HALF_HEIGHT = PLAYER.height / 2;
+/** How far a diving player is tipped forward when they hit the floor. */
+const DIVE_PITCH = 1.25;
 
 /**
- * One footballer. While playing normally this is a single upright capsule that is steered directly,
- * which is what keeps the controls crisp.
+ * One footballer, in one of two bodies.
+ *
+ * While playing it is a single upright capsule that is steered directly, which keeps the controls
+ * crisp. When something knocks it over, the capsule is switched off and a jointed ragdoll takes its
+ * place until the doll has settled and gets up again.
  */
 export class Player {
   readonly body: RAPIER.RigidBody;
   input = idleInput();
 
-  /** Centre of the capsule, copied out of the physics engine after every step. */
+  state: PlayerState = 'playing';
+  /** Seconds spent in the current state. */
+  stateTime = 0;
+  /** Middle of the capsule while standing, the pelvis while limp. Copied out after every physics step. */
   readonly pos: Vec3 = { x: 0, y: HALF_HEIGHT, z: 0 };
   readonly vel: Vec3 = { x: 0, y: 0, z: 0 };
+  /** Velocity just before the latest physics step, so contacts can tell how hard they were. */
+  readonly approach: Vec3 = { x: 0, y: 0, z: 0 };
   yaw = 0;
   grounded = true;
 
@@ -26,15 +39,26 @@ export class Player {
   /** A kick that was asked for but is still waiting for the ball to come within reach. */
   wantedKick: { kind: KickKind; power: number; timeLeft: number } | null = null;
 
+  tackleCooldown = 0;
+  /** What the current dive has connected with. */
+  dive = { hit: false, ball: false };
+  bumpCooldown = 0;
+
+  private immunity = 0;
+  private minDown = 0;
+  private maxDown = 0;
+  private thudCooldown = 0;
   private airTime = 0;
   private fallSpeed = 0;
   private jumpQueued = 0;
   private jumpHeld = false;
+  private tackleHeld = false;
 
   constructor(
     private readonly world: RAPIER.World,
     readonly id: number,
     readonly team: Team,
+    readonly ragdoll: Ragdoll | null = new Ragdoll(world, id),
   ) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().lockRotations().setCanSleep(false));
     world.createCollider(
@@ -50,32 +74,141 @@ export class Player {
     );
   }
 
-  /** Put the player on the ground at a spot, standing still. */
+  get limp() {
+    return this.state === 'ragdoll';
+  }
+
+  get standing() {
+    return this.state === 'playing' || this.state === 'recovering';
+  }
+
+  get vulnerable() {
+    return this.state === 'playing' && this.immunity <= 0;
+  }
+
+  /** Put the player on the ground at a spot, standing still and unhurt. */
   place(x: number, z: number, yaw: number) {
-    this.body.setTranslation({ x, y: HALF_HEIGHT + 0.01, z }, true);
-    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.standUp(x, HALF_HEIGHT + 0.01, z);
+    this.setState('playing');
     this.yaw = yaw;
-    this.grounded = true;
-    this.airTime = 0;
-    this.jumpQueued = 0;
-    this.charge = 0;
-    this.kickCooldown = 0;
+    this.charge = this.kickCooldown = this.tackleCooldown = 0;
+    this.airTime = this.jumpQueued = this.immunity = this.bumpCooldown = 0;
     this.wantedKick = null;
     this.sync();
   }
 
   /** Turn the input into velocity. Runs before every physics step. */
   control(dt: number, events: GameEvent[]) {
+    this.stateTime += dt;
+    this.tackleCooldown = Math.max(0, this.tackleCooldown - dt);
+    this.bumpCooldown -= dt;
+    this.immunity -= dt;
+    const tacklePressed = this.input.tackle && !this.tackleHeld;
+    this.tackleHeld = this.input.tackle;
+
+    if (this.limp) {
+      this.jumpHeld = this.input.jump;
+      const settled = Math.hypot(this.vel.x, this.vel.y, this.vel.z) < RAGDOLL.settleSpeed;
+      if (this.stateTime > (settled ? this.minDown : this.maxDown)) this.getUp(events);
+      return;
+    }
+    if (this.state === 'recovering' && this.stateTime > RAGDOLL.recoverTime) this.setState('playing');
+
     this.updateGrounded(dt, events);
-    this.run(dt);
-    this.jump(dt, events);
-    this.body.setLinvel(this.vel, true);
+    if (this.state === 'diving') {
+      if (this.stateTime > TACKLE.duration) {
+        const down = this.dive.hit ? TACKLE.downAfterHit : TACKLE.downAfterMiss;
+        this.goLimp(this.vel, { x: 0, y: 0, z: 0 }, down, down + 0.3, DIVE_PITCH);
+      }
+    } else if (tacklePressed && this.state === 'playing' && this.tackleCooldown === 0) {
+      this.startDive(events);
+    } else {
+      this.run(dt);
+      this.jump(dt, events);
+    }
+    if (!this.limp) this.body.setLinvel(this.vel, true);
+    Object.assign(this.approach, this.vel);
   }
 
   /** Read the results of the physics step back. */
-  sync() {
-    Object.assign(this.pos, this.body.translation());
-    Object.assign(this.vel, this.body.linvel());
+  sync(events?: GameEvent[]) {
+    const limp = this.limp && this.ragdoll;
+    const body = limp ? limp.bodies[0] : this.body;
+    Object.assign(this.pos, body.translation());
+    const v = body.linvel();
+    if (limp && events) this.noticeThud(v, events);
+    Object.assign(this.vel, v);
+  }
+
+  /**
+   * Knock the player over. `push` is added to their own speed. A tackle sweeps the feet away, so the
+   * body flips backwards over the tackler; anything else topples them the way they were pushed.
+   */
+  knockDown(push: Vec3, cause: FallCause, by: number | null, events: GameEvent[]) {
+    const strength = Math.hypot(push.x, push.z);
+    const topple = (Math.min(9, 2 + strength * 0.7) * (cause === 'tackle' || cause === 'slip' ? -1 : 1)) / (strength || 1);
+    const spin = { x: push.z * topple, y: 0, z: -push.x * topple };
+    const velocity = { x: this.vel.x * 0.4 + push.x, y: Math.max(0, this.vel.y) + push.y, z: this.vel.z * 0.4 + push.z };
+    this.goLimp(velocity, spin, Math.min(1.2, RAGDOLL.minDown + strength * 0.03), RAGDOLL.maxDown, 0);
+    events.push({ type: 'knockdown', player: this.id, by, cause, ...this.pos });
+  }
+
+  private setState(state: PlayerState) {
+    this.state = state;
+    this.stateTime = 0;
+  }
+
+  private goLimp(velocity: Vec3, spin: Vec3, minDown: number, maxDown: number, pitch: number) {
+    this.setState('ragdoll');
+    this.minDown = minDown;
+    this.maxDown = maxDown;
+    this.charge = 0;
+    this.wantedKick = null;
+    this.body.setEnabled(false);
+    const pelvis = { x: this.pos.x, y: Math.max(0.35, this.pos.y - HALF_HEIGHT + PELVIS_HEIGHT), z: this.pos.z };
+    this.ragdoll?.start(pelvis, this.yaw, pitch, velocity, spin);
+    Object.assign(this.pos, pelvis);
+    Object.assign(this.vel, velocity);
+  }
+
+  /** Swap back to the capsule exactly where the ragdoll's hips are. The view blends the two poses. */
+  private getUp(events: GameEvent[]) {
+    const { x, z } = keepInside(this.pos.x, this.pos.z, PLAYER.radius + 0.02);
+    const vel = { x: this.vel.x * 0.5, y: 0, z: this.vel.z * 0.5 };
+    this.standUp(x, Math.max(HALF_HEIGHT + 0.01, this.pos.y), z);
+    this.body.setLinvel(vel, true);
+    this.setState('recovering');
+    this.immunity = RAGDOLL.recoverTime + RAGDOLL.immunity;
+    this.sync();
+    events.push({ type: 'getup', player: this.id });
+  }
+
+  private standUp(x: number, y: number, z: number) {
+    this.ragdoll?.stop();
+    this.body.setEnabled(true);
+    this.body.setTranslation({ x, y, z }, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.grounded = true;
+    this.fallSpeed = 0;
+  }
+
+  private startDive(events: GameEvent[]) {
+    const { input } = this;
+    if (Math.hypot(input.moveX, input.moveZ) > 0.1) this.yaw = dirToYaw(input.moveX, input.moveZ);
+    const dir = yawToDir(this.yaw);
+    Object.assign(this.vel, { x: dir.x * TACKLE.speed, y: TACKLE.lift, z: dir.z * TACKLE.speed });
+    this.setState('diving');
+    this.dive = { hit: false, ball: false };
+    this.tackleCooldown = TACKLE.cooldown;
+    events.push({ type: 'dive', player: this.id });
+  }
+
+  private noticeThud(v: Vec3, events: GameEvent[]) {
+    this.thudCooldown -= 1 / 60;
+    const jolt = Math.hypot(v.x - this.vel.x, v.y - this.vel.y, v.z - this.vel.z);
+    if (jolt < 2.6 || this.thudCooldown > 0) return;
+    this.thudCooldown = 0.16;
+    events.push({ type: 'thud', player: this.id, speed: jolt, ...this.pos });
   }
 
   private updateGrounded(dt: number, events: GameEvent[]) {
@@ -85,19 +218,26 @@ export class Player {
     const wasGrounded = this.grounded;
     this.grounded = hit !== null && this.vel.y < 1.5;
     this.airTime = this.grounded ? 0 : this.airTime + dt;
-    if (this.grounded && !wasGrounded) events.push({ type: 'land', player: this.id, speed: this.fallSpeed });
     if (!this.grounded) this.fallSpeed = Math.max(0, -this.vel.y);
+    if (!this.grounded || wasGrounded || this.state === 'diving') return;
+    if (this.fallSpeed > RAGDOLL.landingSpeed && this.vulnerable) {
+      const dir = yawToDir(this.yaw);
+      this.knockDown({ x: dir.x * 2, y: 1.5, z: dir.z * 2 }, 'landing', null, events);
+    } else {
+      events.push({ type: 'land', player: this.id, speed: this.fallSpeed });
+    }
   }
 
   private run(dt: number) {
+    if (this.limp) return; // the landing just went wrong
     const { input, vel } = this;
     const length = Math.hypot(input.moveX, input.moveZ);
     const scale = length > 1 ? 1 / length : 1;
     const aiming = this.charge > 0.12;
-    const topSpeed = aiming ? PLAYER.jogSpeed * KICK.chargeSlowdown : input.sprint ? PLAYER.sprintSpeed : PLAYER.jogSpeed;
-    const speed = topSpeed * scale;
-    const wantX = input.moveX * speed;
-    const wantZ = input.moveZ * speed;
+    let topSpeed = aiming ? PLAYER.jogSpeed * KICK.chargeSlowdown : input.sprint ? PLAYER.sprintSpeed : PLAYER.jogSpeed;
+    if (this.state === 'recovering') topSpeed *= RAGDOLL.recoverSpeedFactor;
+    const wantX = input.moveX * topSpeed * scale;
+    const wantZ = input.moveZ * topSpeed * scale;
 
     // Move the current velocity towards the wanted one, limited by how much grip there is.
     const moving = length > 0.05;
@@ -121,7 +261,7 @@ export class Player {
     const pressed = this.input.jump && !this.jumpHeld;
     this.jumpHeld = this.input.jump;
     this.jumpQueued = pressed ? PLAYER.jumpBuffer : this.jumpQueued - dt;
-    if (this.jumpQueued > 0 && this.airTime < PLAYER.coyoteTime) {
+    if (this.jumpQueued > 0 && this.airTime < PLAYER.coyoteTime && this.state === 'playing') {
       this.vel.y = PLAYER.jumpSpeed;
       this.jumpQueued = 0;
       this.airTime = PLAYER.coyoteTime; // used up: no second jump in mid-air

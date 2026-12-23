@@ -33,7 +33,12 @@ export const idleInput = (): PlayerInput => ({
   tackle: false,
 });
 
-export type KickKind = 'shot' | 'pass';
+export type KickKind = 'shot' | 'pass' | 'poke';
+
+/** `ragdoll` is limp on the floor, `recovering` is climbing back to their feet. */
+export type PlayerState = 'playing' | 'diving' | 'ragdoll' | 'recovering';
+
+export type FallCause = 'tackle' | 'collision' | 'ball' | 'slip' | 'splat' | 'landing';
 
 /** Things that happened during a tick. Sound, effects and the HUD react to these. */
 export type GameEvent =
@@ -43,4 +48,11 @@ export type GameEvent =
   /** A kick that missed the ball. */
   | { type: 'swing'; player: number }
   | ({ type: 'bounce'; speed: number } & Vec3)
+  | { type: 'dive'; player: number }
+  /** Two players bumped without falling. (nx, nz) points from a to b. */
+  | { type: 'bump'; a: number; b: number; speed: number; nx: number; nz: number }
+  | ({ type: 'knockdown'; player: number; by: number | null; cause: FallCause } & Vec3)
+  /** A limp body hitting something. */
+  | ({ type: 'thud'; player: number; speed: number } & Vec3)
+  | { type: 'getup'; player: number }
   | { type: 'goal'; team: Team; scorer: number | null; assist: number | null; own: boolean };

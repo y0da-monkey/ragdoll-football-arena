@@ -99,3 +99,46 @@ export const PASS = {
   maxSpeed: 20,
   loft: 0.03,
 };
+
+export const TACKLE = {
+  /** A tackle is a full-length dive: fast, committed, and you end up on the floor either way. */
+  speed: 11.5,
+  lift: 2.6,
+  duration: 0.42,
+  cooldown: 2,
+  /** How close the dive has to get to an opponent, and to the ball. */
+  reach: 0.95,
+  ballReach: 1.2,
+  /** Time spent on the floor afterwards. Missing hurts much more than hitting. */
+  downAfterHit: 0.45,
+  downAfterMiss: 1.15,
+  /** What the victim gets: shoved along, flipped up in the air. */
+  shove: 6.5,
+  victimLift: 4.6,
+};
+
+export const RAGDOLL = {
+  /** Closing speed at which two players knock each other over. Two sprinters head-on reach 17. */
+  collisionSpeed: 11.5,
+  /** Teammates have to hit each other harder than that before anyone falls. */
+  teammateFactor: 1.35,
+  /** Players in the air have no footing and go down more easily. */
+  airborneFactor: 0.6,
+  /** A gentler knock than this is not even noticed; in between, players just wobble. */
+  bumpSpeed: 5,
+  /** Ball speed that floors whoever is standing in the way. */
+  ballSpeed: 18,
+  /** Falling faster than this ends in a heap instead of a landing. */
+  landingSpeed: 10.5,
+  /** Flying into a wall faster than this. */
+  splatSpeed: 7.5,
+  /** Shortest and longest time on the floor. In between, getting up waits until the doll stops tumbling. */
+  minDown: 0.7,
+  maxDown: 1.9,
+  settleSpeed: 1.6,
+  /** Getting back on their feet: already steerable, but slower. */
+  recoverTime: 0.38,
+  recoverSpeedFactor: 0.55,
+  /** After getting up, nobody can knock you over again for a moment. */
+  immunity: 0.9,
+};

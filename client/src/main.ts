@@ -29,13 +29,9 @@ const input = new Input(canvas);
 input.onLook = (yaw, pitch) => camera.look(yaw, pitch);
 canvas.addEventListener('click', () => input.setPlaying(true), { once: true });
 
-Object.assign(window, { debug: { stage, arena, match, view, camera, input } });
-
-let last = performance.now();
 let behind = 0;
-function frame(now: number) {
-  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-  last = now;
+/** Move the game on by `dt` seconds of real time. */
+function advance(dt: number) {
   for (behind += dt; behind >= DT; behind -= DT) {
     me.input = { ...input.sample(camera.yaw, camera.pitch), yaw: camera.aimFrom(me.pos) };
     match.step();
@@ -50,7 +46,19 @@ function frame(now: number) {
   camera.update(dt, view.me.motion.pos, Math.hypot(me.vel.x, me.vel.z));
   arena.update(dt, stage.camera.position);
   crowd.update(dt);
-  stage.render();
+}
+
+// Browser tests switch `manual` on and call `advance` themselves, to look at exact moments.
+const debug = { stage, arena, match, view, camera, input, advance, manual: false };
+Object.assign(window, { debug });
+
+let last = performance.now();
+function frame(now: number) {
   requestAnimationFrame(frame);
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+  last = now;
+  if (debug.manual) return;
+  advance(dt);
+  stage.render();
 }
 requestAnimationFrame(frame);

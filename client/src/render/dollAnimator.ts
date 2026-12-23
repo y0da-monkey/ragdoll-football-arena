@@ -11,6 +11,7 @@ export interface Motion {
   vel: THREE.Vector3;
   yaw: number;
   grounded: boolean;
+  diving: boolean;
   /** 0 when not shooting, up to 1 for a fully charged shot. */
   charge: number;
   lookAt: THREE.Vector3;
@@ -56,6 +57,7 @@ export class DollAnimator {
   private headYaw = 0;
   private headPitch = 0;
   private air = 0;
+  private dive = 0;
 
   /** Swing the leg. */
   kick() {
@@ -105,6 +107,8 @@ export class DollAnimator {
     if (m.charge > 0) this.windUp(m.charge);
     if (this.kickAge < KICK_TIME) this.swing(this.kickAge / KICK_TIME);
     this.lookAt(m, dt);
+    this.dive += ((m.diving ? 1 : 0) - this.dive) * Math.min(1, dt * (m.diving ? 22 : 12));
+    if (this.dive > 0.02) height -= this.fly();
     if (this.mood !== 'play') height += this.celebrate(effort);
 
     // Landing squash: drop the hips and bend the knees to match.
@@ -173,6 +177,27 @@ export class DollAnimator {
       mix(b[upper], -0.3, d * (1.7 + falling * 0.8 + Math.sin(this.clock * 22 + d) * 0.12));
       mix(b[fore], -0.5, 0);
     }
+  }
+
+  /** Full stretch, arms first. Ends at the angle the ragdoll takes over from. */
+  private fly() {
+    const b = this.bends;
+    const mix = (i: number, x: number, z = 0) => {
+      b[i].x = lerp(b[i].x, x, this.dive);
+      b[i].z = lerp(b[i].z, z, this.dive);
+    };
+    b[B.pelvis].x = lerp(b[B.pelvis].x, 1.25, this.dive);
+    mix(B.chest, -0.12);
+    mix(B.head, -0.75);
+    mix(B.upperArmL, -2.85, 0.25);
+    mix(B.upperArmR, -2.85, -0.25);
+    mix(B.foreArmL, -0.1);
+    mix(B.foreArmR, -0.1);
+    mix(B.thighL, 0.3, 0.12);
+    mix(B.thighR, 0.05, -0.12);
+    mix(B.shinL, 0.25);
+    mix(B.shinR, 0.6);
+    return 0.12 * this.dive;
   }
 
   private windUp(charge: number) {

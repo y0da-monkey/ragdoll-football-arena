@@ -8,6 +8,12 @@ import type { GameEvent } from './types.ts';
 export function updateKicking(p: Player, players: Player[], ball: Ball, dt: number, events: GameEvent[]) {
   p.kickCooldown = Math.max(0, p.kickCooldown - dt);
   const { input } = p;
+  if (p.state !== 'playing') {
+    p.charge = 0;
+    p.wantedKick = null;
+    p.passHeld = input.pass;
+    return;
+  }
 
   if (input.shoot && p.kickCooldown === 0) {
     p.charge = Math.min(KICK.chargeTime, p.charge + dt);
@@ -76,7 +82,7 @@ function bestReceiver(p: Player, players: Player[]) {
   let best: Player | null = null;
   let bestScore = PASS.cone;
   for (const mate of players) {
-    if (mate === p || mate.team !== p.team) continue;
+    if (mate === p || mate.team !== p.team || !mate.standing) continue;
     const dx = mate.pos.x - p.pos.x;
     const dz = mate.pos.z - p.pos.z;
     const angle = Math.abs(wrapAngle(Math.atan2(dx, dz) - p.input.yaw));
