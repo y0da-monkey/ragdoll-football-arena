@@ -21,3 +21,25 @@ export const ARENA = {
   goalHeight: 2.6,
   goalDepth: 2,
 };
+
+export const GRAVITY = -21;
+
+export const PLAYER = {
+  radius: 0.4,
+  /** Total standing height of the collision capsule. */
+  height: 1.7,
+  mass: 60,
+  jogSpeed: 6.2,
+  sprintSpeed: 8.8,
+  /** How hard the feet grip: higher means snappier starts and less sliding on stops. */
+  acceleration: 55,
+  braking: 60,
+  airControl: 16,
+  jumpSpeed: 7.2,
+  /** Grace periods that make jumping forgiving: just after leaving the ground, and just before landing. */
+  coyoteTime: 0.1,
+  jumpBuffer: 0.12,
+  /** Radians per second. Sprinting players turn wider. */
+  turnSpeed: 15,
+  sprintTurnSpeed: 9.5,
+};

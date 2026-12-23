@@ -1,27 +1,48 @@
-import * as THREE from 'three';
+import { DT } from '../../shared/tuning.ts';
+import { Match } from '../../shared/sim/Match.ts';
+import { loadPhysics } from '../../shared/sim/physics.ts';
+import { Input } from './input/Input.ts';
 import { ArenaView } from './render/arena.ts';
+import { ChaseCamera } from './render/ChaseCamera.ts';
 import { Crowd } from './render/crowd.ts';
+import { MatchView } from './render/MatchView.ts';
 import { buildProps, SewingMachine } from './render/props.ts';
 import { Stage } from './render/stage.ts';
 
-// Milestone 1: the arena on its own, with the camera drifting around it.
-await Promise.all(['400 40px "Bagel Fat One"', '700 40px "Barlow Semi Condensed"'].map((f) => document.fonts.load(f)));
+const fonts = ['400 40px "Bagel Fat One"', '700 40px "Barlow Semi Condensed"'];
+await Promise.all([loadPhysics(), ...fonts.map((f) => document.fonts.load(f))]);
 
-const stage = new Stage(document.querySelector('canvas')!, 'high');
+const canvas = document.querySelector('canvas')!;
+const stage = new Stage(canvas, 'high');
 const arena = new ArenaView();
 const crowd = new Crowd();
 stage.scene.add(arena.group, crowd.group, buildProps(), new SewingMachine().group);
 
-Object.assign(window, { debug: { stage, arena } });
+const match = new Match();
+const view = new MatchView(match);
+stage.scene.add(view.group);
+const me = match.players[0];
+const camera = new ChaseCamera(stage.camera);
+camera.snap(view.players[0].motion.pos.copy(me.pos), me.yaw);
+
+const input = new Input(canvas);
+input.onLook = (yaw, pitch) => camera.look(yaw, pitch);
+canvas.addEventListener('click', () => input.setPlaying(true), { once: true });
+
+Object.assign(window, { debug: { stage, arena, match, view, camera, input } });
+
 let last = performance.now();
+let behind = 0;
 function frame(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
-  const a = now * 0.00008;
-  stage.camera.position.set(Math.sin(a) * 26, 11, Math.cos(a) * 22);
-  const view = new URLSearchParams(location.search).get("view")?.split(",").map(Number);
-  if (view) stage.camera.position.set(view[0], view[1], view[2]);
-  stage.camera.lookAt(view ? new THREE.Vector3(view[3], view[4], view[5]) : new THREE.Vector3(0, 1, 0));
+  for (behind += dt; behind >= DT; behind -= DT) {
+    me.input = input.sample(camera.yaw, camera.pitch);
+    match.step();
+    view.afterTick();
+  }
+  view.update(behind / DT, dt);
+  camera.update(dt, view.players[0].motion.pos, Math.hypot(me.vel.x, me.vel.z));
   arena.update(dt, stage.camera.position);
   crowd.update(dt);
   stage.render();

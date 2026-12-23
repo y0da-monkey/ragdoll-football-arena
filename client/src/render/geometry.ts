@@ -75,3 +75,21 @@ export function cloth(options: THREE.MeshLambertMaterialParameters = {}, fuzz = 
   }
   return material;
 }
+
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+/** Euler angles that point a shape's y axis along a direction. */
+export function pointing(dir: THREE.Vector3): [number, number, number] {
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(Y_AXIS, dir.clone().normalize()));
+  return [e.x, e.y, e.z];
+}
+
+/** A rounded rod between two points: a strand of yarn, a limb, a stick. */
+export function rod(from: THREE.Vector3, to: THREE.Vector3, radius: number, color: THREE.ColorRepresentation, sides = 6) {
+  const dir = to.clone().sub(from);
+  const mid = from.clone().add(to).multiplyScalar(0.5);
+  return piece(new THREE.CapsuleGeometry(radius, dir.length(), 2, sides), color, {
+    at: [mid.x, mid.y, mid.z],
+    rot: pointing(dir),
+  });
+}
