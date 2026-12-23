@@ -33,7 +33,14 @@ export const idleInput = (): PlayerInput => ({
   tackle: false,
 });
 
+export type KickKind = 'shot' | 'pass';
+
 /** Things that happened during a tick. Sound, effects and the HUD react to these. */
 export type GameEvent =
   | { type: 'jump'; player: number }
-  | { type: 'land'; player: number; speed: number };
+  | { type: 'land'; player: number; speed: number }
+  | ({ type: 'kick'; player: number; kind: KickKind; power: number; target: number | null } & Vec3)
+  /** A kick that missed the ball. */
+  | { type: 'swing'; player: number }
+  | ({ type: 'bounce'; speed: number } & Vec3)
+  | { type: 'goal'; team: Team; scorer: number | null; assist: number | null; own: boolean };

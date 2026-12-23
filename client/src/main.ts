@@ -19,11 +19,11 @@ const crowd = new Crowd();
 stage.scene.add(arena.group, crowd.group, buildProps(), new SewingMachine().group);
 
 const match = new Match();
-const view = new MatchView(match);
+const view = new MatchView(match, 0);
 stage.scene.add(view.group);
 const me = match.players[0];
 const camera = new ChaseCamera(stage.camera);
-camera.snap(view.players[0].motion.pos.copy(me.pos), me.yaw);
+camera.snap(view.me.motion.pos.copy(me.pos), me.yaw);
 
 const input = new Input(canvas);
 input.onLook = (yaw, pitch) => camera.look(yaw, pitch);
@@ -37,12 +37,17 @@ function frame(now: number) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   for (behind += dt; behind >= DT; behind -= DT) {
-    me.input = input.sample(camera.yaw, camera.pitch);
+    me.input = { ...input.sample(camera.yaw, camera.pitch), yaw: camera.aimFrom(me.pos) };
     match.step();
     view.afterTick();
+    for (const e of match.events) {
+      if (e.type !== 'goal') continue;
+      arena.hitNet(e.team === 0 ? 1 : 0, 1.2);
+      crowd.cheer(1);
+    }
   }
-  view.update(behind / DT, dt);
-  camera.update(dt, view.players[0].motion.pos, Math.hypot(me.vel.x, me.vel.z));
+  view.update(behind / DT, dt, stage.camera.position, camera.aimFrom(me.pos));
+  camera.update(dt, view.me.motion.pos, Math.hypot(me.vel.x, me.vel.z));
   arena.update(dt, stage.camera.position);
   crowd.update(dt);
   stage.render();

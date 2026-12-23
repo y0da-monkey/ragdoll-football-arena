@@ -43,3 +43,59 @@ export const PLAYER = {
   turnSpeed: 15,
   sprintTurnSpeed: 9.5,
 };
+
+export const BALL = {
+  radius: 0.4,
+  mass: 0.9,
+  /** Slightly floaty, so lobs hang in the air long enough to chase. */
+  gravityScale: 0.9,
+  airDrag: 0.06,
+  /** Extra slowdown while rolling on the mat. */
+  rollDrag: 0.55,
+  spinDrag: 0.8,
+  maxSpeed: 32,
+};
+
+export const DRIBBLE = {
+  /** The ball has to be this close to the feet to be under control. */
+  radius: 1.4,
+  /** A ball coming in faster than this (relative to the player) just bounces off. */
+  maxRelativeSpeed: 10,
+  /** How strongly a player can nudge the ball back in front of them, in m/s^2. */
+  touch: 55,
+  /** Much looser at a sprint: going fast means giving up close control. */
+  sprintTouch: 15,
+  /** How far in front of the player the ball is kept: tight at a jog, a big touch ahead at a sprint. */
+  lead: 0.9,
+  sprintLead: 1.2,
+  /** Kept at the right foot, where the shoulder camera can see it. */
+  side: 0.22,
+};
+
+export const KICK = {
+  /** How far away the ball may be, measured from the player's body. */
+  reach: 1.45,
+  cooldown: 0.3,
+  /** A click slightly before the ball arrives still counts. */
+  buffer: 0.2,
+  /** Hold the button this long for a full-power shot. */
+  chargeTime: 0.75,
+  minSpeed: 12,
+  maxSpeed: 27,
+  /** Upwards angle of a weak and a full-power shot when looking straight ahead (radians). */
+  minLoft: 0.04,
+  maxLoft: 0.15,
+  /** The camera's resting pitch. Looking higher than this lifts the ball, looking lower keeps it down. */
+  levelPitch: -0.24,
+  pitchToLoft: 0.95,
+  /** Moving while charging is a little slower. */
+  chargeSlowdown: 0.72,
+};
+
+export const PASS = {
+  /** Teammates within this angle of where you look can be picked as the target (radians). */
+  cone: 0.85,
+  minSpeed: 8,
+  maxSpeed: 20,
+  loft: 0.03,
+};

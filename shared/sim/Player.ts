@@ -1,7 +1,7 @@
-import { PLAYER } from '../tuning.ts';
+import { KICK, PLAYER } from '../tuning.ts';
 import { dirToYaw, turnTowards } from './math.ts';
 import { GROUPS, RAPIER } from './physics.ts';
-import { idleInput, type GameEvent, type Team, type Vec3 } from './types.ts';
+import { idleInput, type GameEvent, type KickKind, type Team, type Vec3 } from './types.ts';
 
 const HALF_HEIGHT = PLAYER.height / 2;
 
@@ -18,6 +18,13 @@ export class Player {
   readonly vel: Vec3 = { x: 0, y: 0, z: 0 };
   yaw = 0;
   grounded = true;
+
+  /** Seconds the shoot button has been held. */
+  charge = 0;
+  kickCooldown = 0;
+  passHeld = false;
+  /** A kick that was asked for but is still waiting for the ball to come within reach. */
+  wantedKick: { kind: KickKind; power: number; timeLeft: number } | null = null;
 
   private airTime = 0;
   private fallSpeed = 0;
@@ -51,6 +58,9 @@ export class Player {
     this.grounded = true;
     this.airTime = 0;
     this.jumpQueued = 0;
+    this.charge = 0;
+    this.kickCooldown = 0;
+    this.wantedKick = null;
     this.sync();
   }
 
@@ -83,7 +93,9 @@ export class Player {
     const { input, vel } = this;
     const length = Math.hypot(input.moveX, input.moveZ);
     const scale = length > 1 ? 1 / length : 1;
-    const speed = (input.sprint ? PLAYER.sprintSpeed : PLAYER.jogSpeed) * scale;
+    const aiming = this.charge > 0.12;
+    const topSpeed = aiming ? PLAYER.jogSpeed * KICK.chargeSlowdown : input.sprint ? PLAYER.sprintSpeed : PLAYER.jogSpeed;
+    const speed = topSpeed * scale;
     const wantX = input.moveX * speed;
     const wantZ = input.moveZ * speed;
 
@@ -97,7 +109,9 @@ export class Player {
     vel.x += dx * k;
     vel.z += dz * k;
 
-    if (moving) {
+    if (aiming) {
+      this.yaw = turnTowards(this.yaw, input.yaw, PLAYER.turnSpeed * dt);
+    } else if (moving) {
       const rate = input.sprint ? PLAYER.sprintTurnSpeed : PLAYER.turnSpeed;
       this.yaw = turnTowards(this.yaw, dirToYaw(input.moveX, input.moveZ), rate * dt);
     }

@@ -1,11 +1,14 @@
 import * as THREE from 'three';
-import { ARENA } from '../../../shared/tuning.ts';
+import { ARENA, KICK } from '../../../shared/tuning.ts';
 import { clamp, dirToYaw, wrapAngle } from '../../../shared/sim/math.ts';
 
-const DISTANCE = 6.6;
-/** How far above the player's middle the camera aims, so the player never covers the crosshair. */
-const RISE = 1.35;
-const REST_PITCH = -0.24;
+const DISTANCE = 6.2;
+/** How far above and to the right of the player the camera aims, so the doll hides neither the ball nor the target. */
+const RISE = 1.4;
+const SHOULDER = 0.85;
+/** Shots are lined up with whatever is this far away in the middle of the screen. */
+const AIM_DISTANCE = 22;
+const REST_PITCH = KICK.levelPitch;
 const MIN_PITCH = -1.1;
 const MAX_PITCH = 0.55;
 /** The camera may float outside the walls (they fade), but not into the stands. */
@@ -22,6 +25,7 @@ export class ChaseCamera {
   shakeScale = 1;
 
   private readonly focus = new THREE.Vector3();
+  private readonly anchor = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
   private trauma = 0;
   private time = 0;
@@ -41,6 +45,12 @@ export class ChaseCamera {
     this.focus.y += RISE;
   }
 
+  /** Direction from the player to what the crosshair points at. */
+  aimFrom(player: { x: number; z: number }) {
+    const p = this.camera.position;
+    return dirToYaw(p.x + this.dir.x * AIM_DISTANCE - player.x, p.z + this.dir.z * AIM_DISTANCE - player.z);
+  }
+
   shake(amount: number) {
     this.trauma = Math.min(1, this.trauma + amount);
   }
@@ -57,8 +67,10 @@ export class ChaseCamera {
 
     const flat = Math.cos(this.pitch);
     this.dir.set(Math.sin(this.yaw) * flat, Math.sin(this.pitch), Math.cos(this.yaw) * flat);
-    const reach = this.clearDistance();
-    this.camera.position.copy(this.focus).addScaledVector(this.dir, -reach);
+    this.anchor.copy(this.focus);
+    this.anchor.x -= Math.cos(this.yaw) * SHOULDER;
+    this.anchor.z += Math.sin(this.yaw) * SHOULDER;
+    this.camera.position.copy(this.anchor).addScaledVector(this.dir, -this.clearDistance());
 
     this.trauma = Math.max(0, this.trauma - dt * 1.7);
     const s = this.trauma * this.trauma * this.shakeScale * 0.05;
@@ -74,7 +86,7 @@ export class ChaseCamera {
 
   /** Shorten the camera arm so that it stops at the floor and in front of the stands. */
   private clearDistance() {
-    const { focus, dir } = this;
+    const { anchor: focus, dir } = this;
     let reach = DISTANCE;
     if (dir.y > 0) reach = Math.min(reach, (focus.y - FLOOR) / dir.y);
     if (Math.abs(dir.x) > 1e-4) reach = Math.min(reach, (LIMIT_X + Math.sign(dir.x) * focus.x) / Math.abs(dir.x));

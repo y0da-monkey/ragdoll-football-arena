@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import { lerp, wrapAngle } from '../../../shared/sim/math.ts';
 import type { Match } from '../../../shared/sim/Match.ts';
 import type { Player } from '../../../shared/sim/Player.ts';
+import { KICK } from '../../../shared/tuning.ts';
+import { BallView } from './BallView.ts';
 import { Doll } from './Doll.ts';
 import { DollAnimator, type Motion } from './dollAnimator.ts';
+import { PlayerMarker } from './markers.ts';
 
 /** One player on screen. Remembers the last two ticks so that motion is smooth at any frame rate. */
 class PlayerView {
@@ -41,6 +44,7 @@ class PlayerView {
     m.vel.copy(this.player.vel);
     m.yaw = this.fromYaw + wrapAngle(this.toYaw - this.fromYaw) * alpha;
     m.grounded = this.player.grounded;
+    m.charge = this.player.charge / KICK.chargeTime;
     m.lookAt.lerp(lookAt, lerp(0.2, 1, Math.min(1, dt * 10)));
     this.doll.apply(this.animator.update(m, dt));
   }
@@ -50,23 +54,34 @@ class PlayerView {
 export class MatchView {
   readonly group = new THREE.Group();
   readonly players: PlayerView[];
-  private readonly centre = new THREE.Vector3(0, 0.5, 0);
+  readonly ball: BallView;
+  private readonly marker = new PlayerMarker();
 
-  constructor(private readonly match: Match) {
+  constructor(private readonly match: Match, private readonly localId: number) {
     this.players = match.players.map((p) => new PlayerView(p, p.id));
-    this.group.add(...this.players.map((p) => p.doll.root));
+    this.ball = new BallView(match.ball);
+    this.group.add(...this.players.map((p) => p.doll.root), this.ball.group, this.marker.group);
+  }
+
+  get me() {
+    return this.players[this.localId];
   }
 
   /** Call after every simulation tick. */
   afterTick() {
     for (const p of this.players) p.remember();
+    this.ball.remember();
     for (const e of this.match.events) {
       if (e.type === 'land') this.players[e.player].animator.land(e.speed);
+      if (e.type === 'kick' || e.type === 'swing') this.players[e.player].animator.kick();
     }
   }
 
   /** Call once per drawn frame. `alpha` is how far we are between the last two ticks. */
-  update(alpha: number, dt: number) {
-    for (const p of this.players) p.update(alpha, dt, this.centre);
+  update(alpha: number, dt: number, camera: THREE.Vector3, aim: number) {
+    const kicker = this.match.ball.lastKick?.player;
+    this.ball.update(alpha, camera, kicker === undefined ? null : this.match.players[kicker].team);
+    for (const p of this.players) p.update(alpha, dt, this.ball.pos);
+    this.marker.update(this.me.motion.pos, this.ball.pos, aim, this.me.player.charge, dt);
   }
 }
