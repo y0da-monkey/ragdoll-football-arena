@@ -16,7 +16,8 @@ const canvas = document.querySelector('canvas')!;
 const stage = new Stage(canvas, 'high');
 const arena = new ArenaView();
 const crowd = new Crowd();
-stage.scene.add(arena.group, crowd.group, buildProps(), new SewingMachine().group);
+const machine = new SewingMachine();
+stage.scene.add(arena.group, crowd.group, buildProps(), machine.group);
 
 const match = new Match();
 const view = new MatchView(match, 0);
@@ -42,6 +43,8 @@ function advance(dt: number) {
       crowd.cheer(1);
     }
   }
+  const seconds = Math.ceil(match.clock);
+  machine.setScore(match.score[0], match.score[1], `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
   view.update(behind / DT, dt, stage.camera.position, camera.aimFrom(me.pos));
   camera.update(dt, view.me.motion.pos, Math.hypot(me.vel.x, me.vel.z));
   arena.update(dt, stage.camera.position);

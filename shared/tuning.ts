@@ -142,3 +142,16 @@ export const RAGDOLL = {
   /** After getting up, nobody can knock you over again for a moment. */
   immunity: 0.9,
 };
+
+export const MATCH = {
+  /** Seconds. The menus offer a few choices; this is the default. */
+  duration: 180,
+  kickoffCountdown: 3,
+  celebration: 3.6,
+  /** If scores are level, the next goal wins. After this long it is a draw. */
+  goldenGoal: 90,
+  /** Everyone standing this close to the net when a goal goes in gets blown off their feet. */
+  blastRadius: 5.5,
+  blastPush: 7,
+  blastLift: 5.5,
+};

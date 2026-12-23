@@ -11,6 +11,7 @@ let me: Player;
 beforeAll(loadPhysics);
 beforeEach(() => {
   match = new Match();
+  match.startPlay();
   me = match.players[0];
   me.place(0, 0, 0);
 });

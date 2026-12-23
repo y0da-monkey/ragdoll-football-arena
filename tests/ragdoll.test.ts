@@ -29,6 +29,7 @@ const knockdowns = () => log.filter((e) => e.type === 'knockdown');
 beforeAll(loadPhysics);
 beforeEach(() => {
   match = new Match();
+  match.startPlay();
   log = [];
   [me, mate] = match.players;
   rival = match.players[3];

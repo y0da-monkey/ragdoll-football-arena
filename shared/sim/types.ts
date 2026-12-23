@@ -38,7 +38,18 @@ export type KickKind = 'shot' | 'pass' | 'poke';
 /** `ragdoll` is limp on the floor, `recovering` is climbing back to their feet. */
 export type PlayerState = 'playing' | 'diving' | 'ragdoll' | 'recovering';
 
-export type FallCause = 'tackle' | 'collision' | 'ball' | 'slip' | 'splat' | 'landing';
+export type FallCause = 'tackle' | 'collision' | 'ball' | 'slip' | 'splat' | 'landing' | 'blast';
+
+/** `kickoff` is the countdown, `goal` the celebration after a goal. */
+export type Phase = 'kickoff' | 'playing' | 'goal' | 'ended';
+
+export interface PlayerStats {
+  goals: number;
+  assists: number;
+  /** Opponents floored with a tackle. */
+  tackles: number;
+  shots: number;
+}
 
 /** Things that happened during a tick. Sound, effects and the HUD react to these. */
 export type GameEvent =
@@ -55,4 +66,7 @@ export type GameEvent =
   /** A limp body hitting something. */
   | ({ type: 'thud'; player: number; speed: number } & Vec3)
   | { type: 'getup'; player: number }
+  | { type: 'kickoff' }
+  | { type: 'goldengoal' }
+  | { type: 'fulltime'; winner: Team | null }
   | { type: 'goal'; team: Team; scorer: number | null; assist: number | null; own: boolean };

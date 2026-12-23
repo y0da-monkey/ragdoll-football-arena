@@ -31,6 +31,7 @@ const shoot = (holdSeconds: number) => {
 beforeAll(loadPhysics);
 beforeEach(() => {
   match = new Match();
+  match.startPlay();
   [me, mate] = match.players;
   clearPitch(me);
   me.place(0, 0, EAST);
