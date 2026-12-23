@@ -1,6 +1,6 @@
 {
   "name": "ragdoll-football-arena",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "A browser-based 3v3 ragdoll football game played by stitched dolls on a sewing table.",
@@ -11,8 +11,8 @@
     "dev": "vite client",
     "dev:server": "tsx watch server/index.ts",
     "build": "vite build client",
-    "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server/index.js --alias:@dimforge/rapier3d-compat=@dimforge/rapier3d-simd-compat --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
-    "start:server": "node dist/server/index.js",
+    "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server/index.mjs --alias:@dimforge/rapier3d-compat=@dimforge/rapier3d-simd-compat --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
+    "start:server": "node dist/server/index.mjs",
     "loadtest": "npm run -s build:server && tsx tools/loadtest.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

@@ -1,0 +1,17 @@
+# One-click setup of the multiplayer server on render.com (New > Blueprint > pick this repository).
+# The free plan is fine for a few friends. For a launch, see docs/DEPLOYMENT.md.
+services:
+  - type: web
+    name: ragdoll-football-server
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --ignore-scripts && npm run build:server
+    startCommand: npm run start:server
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Only this website may connect. Change it if the game moves to another address.
+      - key: ALLOWED_ORIGINS
+        value: https://y0da-monkey.github.io

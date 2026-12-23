@@ -1,0 +1,15 @@
+{
+  "name": "Ragdoll Football Arena",
+  "short_name": "Ragdoll Football",
+  "description": "A 3v3 football match between floppy rag dolls on a sewing table.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#2a1838",
+  "theme_color": "#2a1838",
+  "icons": [
+    { "src": "icon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

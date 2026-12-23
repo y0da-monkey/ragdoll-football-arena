@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PLAYER } from '../../../shared/tuning.ts';
 import { Doll } from '../render/Doll.ts';
 import { DollAnimator, type Motion } from '../render/dollAnimator.ts';
+import { discard } from '../render/geometry.ts';
 import { settings } from '../settings.ts';
 import type { World } from './World.ts';
 
@@ -37,13 +38,13 @@ export class MenuStage {
   }
 
   hide() {
-    this.doll?.dispose();
+    if (this.doll) discard(this.doll.root);
     this.doll = null;
   }
 
   /** Change into the doll chosen in the settings. */
   dress() {
-    this.doll?.dispose();
+    this.hide();
     this.doll = new Doll(settings.look, settings.team, 10);
     this.world.stage.scene.add(this.doll.root);
     this.hop = 0.7;

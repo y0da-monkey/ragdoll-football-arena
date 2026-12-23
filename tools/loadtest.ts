@@ -22,7 +22,7 @@ const url = process.env.SERVER ?? `ws://localhost:${port}`;
 
 let server: ChildProcess | null = null;
 if (!process.env.SERVER) {
-  server = spawn('node', ['dist/server/index.js'], {
+  server = spawn('node', ['dist/server/index.mjs'], {
     env: { ...process.env, PORT: String(port), MAX_PLAYERS: '1000', MAX_PER_ADDRESS: '1000' },
     stdio: ['ignore', 'ignore', 'inherit'],
   });

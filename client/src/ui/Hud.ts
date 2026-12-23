@@ -161,6 +161,7 @@ export class Hud {
       this.point.set(x, y + (p.player.limp ? 0.7 : 1.25), z).project(camera);
       const visible = this.point.z < 1 && Math.abs(this.point.x) < 1.1;
       const node = this.tags[id];
+      node.classList.toggle('on-ball', this.session.match.ball.owner === id);
       node.style.visibility = visible ? 'visible' : 'hidden';
       if (visible) node.style.transform = `translate(${(this.point.x + 1) * 50}vw, ${(1 - this.point.y) * 50}vh) translate(-50%, -100%)`;
     });

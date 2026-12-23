@@ -6,6 +6,7 @@ import type { Sound } from '../audio/Sound.ts';
 import type { Input } from '../input/Input.ts';
 import { isTouchDevice } from '../input/Touch.ts';
 import { ChaseCamera } from '../render/ChaseCamera.ts';
+import { discard } from '../render/geometry.ts';
 import { MatchView } from '../render/MatchView.ts';
 import { settings } from '../settings.ts';
 import { clockText, Hud } from '../ui/Hud.ts';
@@ -73,12 +74,13 @@ export class Game {
     }
     const { score, clock, ball } = session.match;
     world.machine.setScore(score[0], score[1], clockText(clock));
-    this.sound.setMood(clamp((Math.abs(ball.pos.x) - 7) / 11, 0, 1));
+    // The crowd gets louder as the ball nears a goal, and louder still when somebody shoots.
+    this.sound.setMood(clamp((Math.abs(ball.pos.x) - 7) / 11 + (ball.state === 'shot' ? 0.4 : 0), 0, 1));
     this.hud?.update(view, world.stage.camera, session.connected);
   }
 
   dispose() {
-    this.view.dispose();
+    discard(this.view.group);
     this.hud?.root.remove();
     this.session.dispose();
   }

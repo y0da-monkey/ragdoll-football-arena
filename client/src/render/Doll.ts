@@ -54,11 +54,6 @@ export class Doll {
     this.bones[0].position.copy(pose.pelvis);
     this.bones.forEach((bone, i) => bone.quaternion.copy(pose.turns[i]));
   }
-
-  dispose() {
-    for (const bone of this.bones) bone.geometry.dispose();
-    this.root.removeFromParent();
-  }
 }
 
 /** A curved label sewn to the shirt: the number on the back, a button badge on the front. */

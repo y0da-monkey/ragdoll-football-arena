@@ -93,3 +93,17 @@ export function rod(from: THREE.Vector3, to: THREE.Vector3, radius: number, colo
     rot: pointing(dir),
   });
 }
+
+/** Take something out of the scene and free its graphics memory. Shared materials simply get uploaded again if needed. */
+export function discard(root: THREE.Object3D) {
+  root.removeFromParent();
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    node.geometry.dispose();
+    for (const material of [node.material].flat() as THREE.MeshLambertMaterial[]) {
+      if (material.map instanceof THREE.CanvasTexture) material.map.dispose();
+      material.dispose();
+    }
+    if (node instanceof THREE.InstancedMesh) node.dispose();
+  });
+}

@@ -175,6 +175,7 @@ function creditsScreen(actions: MenuActions) {
       h('li', {}, link('Rapier', 'https://rapier.rs'), ' for physics (Apache 2.0)'),
       h('li', {}, link('Bagel Fat One', 'https://fonts.google.com/specimen/Bagel+Fat+One'), ' and ', link('Barlow', 'https://fonts.google.com/specimen/Barlow+Semi+Condensed'), ' typefaces (SIL Open Font License)'),
     ),
+    h('p', {}, link('Full licence texts', './licenses.txt')),
   );
 }
 

@@ -9,6 +9,7 @@ import { BallView } from './BallView.ts';
 import { Doll, Pose } from './Doll.ts';
 import { DollAnimator, type Motion } from './dollAnimator.ts';
 import { Effects } from './Effects.ts';
+import { discard } from './geometry.ts';
 import { PlayerMarker } from './markers.ts';
 import { COLORS } from './palette.ts';
 
@@ -53,7 +54,7 @@ class PlayerView {
     if (look === this.look) return;
     this.look = look;
     const parent = this.doll.root.parent;
-    this.doll.dispose();
+    discard(this.doll.root);
     this.doll = new Doll(look, this.player.team, (this.player.id % 3) + 1);
     parent?.add(this.doll.root);
   }
@@ -161,11 +162,6 @@ export class MatchView {
 
   get me() {
     return this.localId === null ? null : this.players[this.localId];
-  }
-
-  dispose() {
-    for (const p of this.players) p.doll.dispose();
-    this.group.removeFromParent();
   }
 
   /** Call after every simulation tick, with what happened in it. */

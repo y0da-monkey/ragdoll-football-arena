@@ -82,6 +82,7 @@ export class ChaseCamera {
       this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 6);
       this.camera.updateProjectionMatrix();
     }
+    this.camera.updateMatrixWorld(); // name tags are placed before the next frame is drawn
   }
 
   /** Shorten the camera arm so that it stops at the floor and in front of the stands. */

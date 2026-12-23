@@ -100,6 +100,16 @@ try {
     await button(solo, 'Return to menu').click();
     await button(solo, 'Play').waitFor();
   });
+
+  await step('offline: after one visit the game opens without internet', async () => {
+    await solo.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await solo.context().setOffline(true);
+    await solo.reload();
+    await solo.waitForFunction(() => 'app' in window);
+    await button(solo, 'Play').click();
+    await phase(solo, 'playing');
+    problems.length = 0; // it did notice that the online server cannot be reached
+  });
   await solo.context().close();
 
   // ---- Six people, one room ------------------------------------------------------------------
