@@ -173,6 +173,22 @@ tr.you td { font-weight: 700; }
 .button-icon { width: 1.05em; height: 1.05em; vertical-align: -0.16em; margin-left: 0.3em; }
 .note .button-icon { margin: 0; }
 
+.centred { text-align: center; }
+.code { font: 400 2.6rem/1.1 var(--display); letter-spacing: 0.14em; }
+input.code { text-align: center; text-transform: uppercase; font-size: 2.4rem; padding: 0.3rem; }
+.lobby .sheet { width: min(44rem, 100%); }
+.code-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.teams { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; align-items: start; }
+.teams h3 { font: 400 1.4rem/1.3 var(--display); color: var(--team); margin: 0; }
+.teams ol { list-style: none; margin: 0.3rem 0 0.8rem; padding: 0; display: grid; gap: 0.35rem; }
+.teams li { display: flex; align-items: center; gap: 0.5rem; min-height: 2.7rem; padding: 0.3rem 0.8rem; border-radius: 0.6rem; background: #eadcf4; }
+.teams li .button-icon { margin: 0; flex: none; }
+.teams li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teams li span { margin-left: auto; color: #654e78; white-space: nowrap; }
+.teams li.ready { background: #d5f0df; }
+.teams li.empty { background: none; box-shadow: inset 0 0 0 2px #e0cfee; color: #8b75a0; }
+.host-only { display: grid; gap: 0.6rem; }
+
 /* ---- During the match ---- */
 
 .hud { position: absolute; inset: 0; color: var(--thread); overflow: hidden; }
@@ -276,7 +292,7 @@ kbd {
   .home { padding-left: 4vw; }
   .logo svg { height: 5.6rem; }
   .logo svg + svg { height: 3.2rem; margin-top: -1.2rem; }
-  .tables { grid-template-columns: 1fr; gap: 0.6rem; }
+  .tables, .teams { grid-template-columns: 1fr; gap: 0.6rem; }
   .field { grid-template-columns: 1fr; gap: 0.3rem; }
   .field.toggle { grid-template-columns: 1fr auto; }
 }

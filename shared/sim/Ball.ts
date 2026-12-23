@@ -10,6 +10,9 @@ export class Ball {
   /** Velocity just before the latest physics step, so contacts can tell how hard they were. */
   readonly approach: Vec3 = { x: 0, y: 0, z: 0 };
 
+  /** See `Player.drawOffset`. */
+  readonly drawOffset: Vec3 = { x: 0, y: 0, z: 0 };
+
   /** Id of the player dribbling it, or null while the ball is loose. */
   owner: number | null = null;
   /** The last players to touch it, most recent first. Decides goals and assists. */

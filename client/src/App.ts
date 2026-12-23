@@ -1,3 +1,4 @@
+import type { RoomView } from '../../shared/net/messages.ts';
 import { change, onSettingsChange, settings } from './settings.ts';
 import { Sound } from './audio/Sound.ts';
 import { Game } from './game/Game.ts';
@@ -8,8 +9,11 @@ import { Input } from './input/Input.ts';
 import { isTouchDevice, TouchControls } from './input/Touch.ts';
 import { LOOKS } from './render/looks.ts';
 import type { Quality } from './render/stage.ts';
+import { describeServer, NetClient, type NetProblem } from './net/NetClient.ts';
+import { OnlineSession } from './net/OnlineSession.ts';
 import { h } from './ui/dom.ts';
 import { homeScreen, pauseScreen, resultScreen, type MenuActions } from './ui/menus.ts';
+import { joinScreen, LobbyScreen, nameScreen, problemScreen, waitScreen } from './ui/onlineMenus.ts';
 import { Screens } from './ui/Screens.ts';
 
 const LEVELS: Quality[] = ['low', 'medium', 'high'];
@@ -26,6 +30,10 @@ export class App {
   private readonly ui: HTMLElement;
   private readonly menuStage: MenuStage;
   private readonly touch: TouchControls;
+  private readonly net = new NetClient();
+  private lobby: LobbyScreen | null = null;
+  /** Under the online results: who is up for another match. */
+  private readonly rematchNote = h('p', { class: 'note centred' });
   private inMenu = true;
   private quality: Quality = 'medium';
   private slowness = 0;
@@ -44,8 +52,11 @@ export class App {
     this.input.onBallCam = () => this.game.toggleBallCam();
     onSettingsChange(() => this.applyQuality(settings.quality === 'auto' ? this.quality : settings.quality));
     document.addEventListener('visibilitychange', () => document.hidden && this.pause());
+    this.net.onRoom = (room) => this.onRoom(room);
+    this.net.onProblem = (problem) => this.onProblem(problem);
 
     this.showMenu();
+    this.arrive();
     let last = performance.now();
     const frame = (now: number) => {
       requestAnimationFrame(frame);
@@ -69,8 +80,17 @@ export class App {
     this.switchTo(new OfflineSession({ difficulty: 'normal', minutes: 60 }));
     this.inMenu = true;
     this.menuStage.show();
+    this.showHome();
+  }
+
+  /** The main menu, with an optional dialog on top. */
+  private showHome(dialog?: HTMLElement, onBack?: () => void) {
+    const status = h('p', { class: 'status' }, isTouchDevice ? 'Best played with your phone sideways.' : '');
+    void describeServer().then((text) => text && (status.textContent = text));
+    this.lobby = null;
     this.screens.closeAll();
-    this.screens.open(homeScreen(this.actions, h('p', { class: 'status' }, isTouchDevice ? 'Best played with your phone sideways.' : '')));
+    this.screens.open(homeScreen(this.actions, status));
+    if (dialog) this.screens.open(dialog, onBack);
   }
 
   startOffline() {
@@ -93,9 +113,9 @@ export class App {
 
   private readonly actions: MenuActions = {
     play: () => this.startOffline(),
-    playOnline: () => {},
-    createRoom: () => {},
-    joinRoom: () => {},
+    playOnline: () => this.goOnline('Finding a match', () => this.net.send({ t: 'quick' })),
+    createRoom: () => this.goOnline('Opening a room', () => this.net.send({ t: 'create' })),
+    joinRoom: () => this.askForCode(),
     back: () => this.screens.back(),
     open: (screen, onBack) => this.screens.open(screen, onBack),
     changeDoll: (step) => {
@@ -103,6 +123,72 @@ export class App {
       this.menuStage.dress();
     },
   };
+
+  // ---- Online --------------------------------------------------------------------------------
+
+  /** Opened through an invite link, or reloaded in the middle of a match? Then skip the menu. */
+  private arrive() {
+    const code = new URLSearchParams(location.search).get('room')?.slice(0, 4).toUpperCase();
+    if (code) {
+      history.replaceState(null, '', location.pathname); // so that a reload does not ask again
+      this.askForCode(code);
+    } else if (this.net.hasSeat) {
+      this.showHome(waitScreen('Taking your seat again', 'One moment…', this.hangUp), this.hangUp);
+      this.net.open((resumed) => resumed || this.hangUp());
+    }
+  }
+
+  private askForCode(code?: string) {
+    this.showHome(joinScreen(this.actions.back, (typed) => this.goOnline('Joining the room', () => this.net.send({ t: 'join', code: typed })), code));
+  }
+
+  private goOnline(title: string, then: () => void) {
+    const connect = () => {
+      this.showHome(waitScreen(title, 'Connecting to the server. The first time can take up to a minute.', this.hangUp), this.hangUp);
+      this.net.open(then);
+    };
+    if (settings.name) connect();
+    else this.showHome(nameScreen(this.actions.back, connect));
+  }
+
+  private readonly hangUp = () => {
+    this.net.close();
+    if (this.inMenu) this.showHome();
+    else this.showMenu();
+  };
+
+  private onRoom(room: RoomView) {
+    const current = this.game.session;
+    if (room.state === 'lobby') {
+      if (this.lobby) return this.lobby.update(room);
+      if (!this.inMenu) this.showMenu();
+      const lobby = new LobbyScreen(
+        {
+          leave: this.hangUp,
+          team: (team) => this.net.send({ t: 'team', team }),
+          ready: (ready) => this.net.send({ t: 'ready', ready }),
+          options: (minutes, difficulty) => this.net.send({ t: 'options', minutes, difficulty }),
+          start: () => this.net.send({ t: 'start' }),
+        },
+        room,
+      );
+      this.showHome(lobby.node, this.hangUp);
+      this.lobby = lobby;
+      return;
+    }
+    if (current instanceof OnlineSession && current.round === room.round) current.update(room);
+    else this.startMatch(new OnlineSession(this.net, room));
+
+    const people = room.seats.filter((s) => s && !s.bot && s.connected);
+    const keen = people.filter((s) => s!.ready).length;
+    this.rematchNote.textContent = room.isPublic ? 'The next match starts in a few seconds.' : `${keen} of ${people.length} want a rematch.`;
+  }
+
+  private onProblem(problem: NetProblem) {
+    this.net.close();
+    if (!this.inMenu) this.showMenu();
+    this.showHome(problemScreen(problem, this.actions.back, () => this.startOffline()));
+  }
 
   private switchTo(session: Session) {
     this.game?.dispose();
@@ -112,7 +198,7 @@ export class App {
 
   private pause() {
     if (this.inMenu || this.screens.isOpen || this.game.session.match.phase === 'ended') return;
-    const online = this.game.session.ping !== null;
+    const online = this.game.session instanceof OnlineSession;
     this.game.paused = !online;
     this.input.setPlaying(false);
     const resume = () => {
@@ -120,7 +206,7 @@ export class App {
       this.game.paused = false;
       this.input.setPlaying(true);
     };
-    this.screens.open(pauseScreen(this.actions, online, resume, () => this.showMenu()), resume);
+    this.screens.open(pauseScreen(this.actions, online, resume, online ? this.hangUp : () => this.showMenu()), resume);
   }
 
   private showResults() {
@@ -128,7 +214,10 @@ export class App {
     if (this.inMenu || match.phase !== 'ended') return;
     this.input.setPlaying(false);
     const lines = players.map((p, id) => ({ name: p.name, team: match.players[id].team, you: id === localId, stats: match.stats[id] }));
-    this.screens.open(resultScreen(match.score, match.winner, lines, () => this.startOffline(), () => this.showMenu()), () => this.showMenu());
+    const online = this.game.session instanceof OnlineSession;
+    const rematch = online ? () => this.net.send({ t: 'ready', ready: true }) : () => this.startOffline();
+    const leave = online ? this.hangUp : () => this.showMenu();
+    this.screens.open(resultScreen(match.score, match.winner, lines, rematch, leave, online ? this.rematchNote : undefined), leave);
   }
 
   // ---- Keeping it smooth ---------------------------------------------------------------------

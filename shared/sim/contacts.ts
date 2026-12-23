@@ -4,9 +4,13 @@ import { yawToDir } from './math.ts';
 import type { Player } from './Player.ts';
 import type { GameEvent } from './types.ts';
 
-/** Everything that can knock a player over. Runs after each physics step. */
-export function updateContacts(players: Player[], ball: Ball, events: GameEvent[]) {
-  for (const p of players) if (p.state === 'diving') tackle(p, players, ball, events);
+/**
+ * Everything that can knock a player over. Runs after each physics step. A predicting client only
+ * works out what a dive does to the ball, and leaves it to the server to say who falls.
+ */
+export function updateContacts(players: Player[], ball: Ball, events: GameEvent[], predicted: boolean) {
+  for (const p of players) if (p.state === 'diving') tackle(p, predicted ? [] : players, ball, events);
+  if (predicted) return;
   for (let i = 0; i < players.length; i++) {
     for (let k = i + 1; k < players.length; k++) collide(players[i], players[k], events);
   }
@@ -81,7 +85,8 @@ function hitByBall(p: Player, ball: Ball, events: GameEvent[]) {
   if (relative < limit) return;
   const dy = Math.max(0, Math.abs(ball.pos.y - p.pos.y) - (PLAYER.height / 2 - PLAYER.radius));
   if (Math.hypot(ball.pos.x - p.pos.x, dy, ball.pos.z - p.pos.z) > PLAYER.radius + BALL.radius + 0.12) return;
-  const by = ball.lastKick && ball.lastKick.age < 2 ? ball.lastKick.player : null;
+  const kicker = ball.lastKick && ball.lastKick.age < 2 ? ball.lastKick.player : null;
+  const by = kicker === p.id ? null : kicker; // off the wall and back in their own face
   p.knockDown({ x: v.x * 0.3, y: 2.4, z: v.z * 0.3 }, 'ball', by, events);
 }
 

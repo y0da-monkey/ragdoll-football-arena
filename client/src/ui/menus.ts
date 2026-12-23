@@ -1,6 +1,6 @@
 import type { Difficulty } from '../../../shared/ai/skills.ts';
 import type { PlayerStats, Team } from '../../../shared/sim/types.ts';
-import { LOOKS } from '../render/looks.ts';
+import { DOLL_NAMES } from '../../../shared/dolls.ts';
 import { TEAMS } from '../render/palette.ts';
 import type { Quality } from '../render/stage.ts';
 import { change, settings, type Settings } from '../settings.ts';
@@ -17,7 +17,7 @@ export interface MenuActions {
   changeDoll(step: number): void;
 }
 
-const patch = (label: string, onclick: () => void, kind = '', extra: Record<string, unknown> = {}) =>
+export const patch = (label: string, onclick: () => void, kind = '', extra: Record<string, unknown> = {}) =>
   h('button', { class: `patch ${kind}`, type: 'button', onclick, ...extra }, label);
 
 /** A titled panel with a back button, used by every secondary screen. */
@@ -68,10 +68,10 @@ const toggle = (label: string, key: 'invertY' | 'shake' | 'muted') =>
   );
 
 export function homeScreen(actions: MenuActions, status: HTMLElement) {
-  const doll = h('output', { class: 'doll-name' }, LOOKS[settings.look].name);
+  const doll = h('output', { class: 'doll-name' }, DOLL_NAMES[settings.look]);
   const turn = (step: number) => {
     actions.changeDoll(step);
-    doll.textContent = LOOKS[settings.look].name;
+    doll.textContent = DOLL_NAMES[settings.look];
   };
   return h(
     'main',

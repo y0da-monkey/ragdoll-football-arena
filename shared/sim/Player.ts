@@ -1,14 +1,39 @@
 import { KICK, PLAYER, RAGDOLL, TACKLE } from '../tuning.ts';
 import { keepInside } from './arenaShape.ts';
-import { dirToYaw, turnTowards, yawToDir } from './math.ts';
+import { dirToYaw, turnTowards, yawToDir, type Quat } from './math.ts';
 import { GROUPS, RAPIER } from './physics.ts';
 import { Ragdoll } from './Ragdoll.ts';
 import { PELVIS_HEIGHT } from './skeleton.ts';
-import { idleInput, type FallCause, type GameEvent, type KickKind, type PlayerState, type Team, type Vec3 } from './types.ts';
+import { idleInput, type FallCause, type GameEvent, type KickKind, type MotionState, type Team, type Vec3 } from './types.ts';
 
 const HALF_HEIGHT = PLAYER.height / 2;
 /** How far a diving player is tipped forward when they hit the floor. */
 const DIVE_PITCH = 1.25;
+
+/** Everything the rules know about a player's movement, for sending to another copy of the match. */
+export interface PlayerState {
+  state: MotionState;
+  stateTime: number;
+  pos: Vec3;
+  vel: Vec3;
+  yaw: number;
+  grounded: boolean;
+  moveX: number;
+  moveZ: number;
+  sprint: boolean;
+  shoot: boolean;
+  charge: number;
+  kickCooldown: number;
+  wantedKick: Player['wantedKick'];
+  tackleCooldown: number;
+  diveHit: boolean;
+  diveBall: boolean;
+  airTime: number;
+  jumpQueued: number;
+  jumpHeld: boolean;
+  passHeld: boolean;
+  tackleHeld: boolean;
+}
 
 /**
  * One footballer, in one of two bodies.
@@ -21,7 +46,7 @@ export class Player {
   readonly body: RAPIER.RigidBody;
   input = idleInput();
 
-  state: PlayerState = 'playing';
+  state: MotionState = 'playing';
   /** Seconds spent in the current state. */
   stateTime = 0;
   /** Middle of the capsule while standing, the pelvis while limp. Copied out after every physics step. */
@@ -44,6 +69,11 @@ export class Player {
   dive = { hit: false, ball: false };
   bumpCooldown = 0;
 
+  /** Online clients draw a player this far from `pos`, and shrink it to nothing, to hide small corrections. */
+  readonly drawOffset: Vec3 = { x: 0, y: 0, z: 0 };
+  /** Online clients have no ragdolls of their own: the server says how the limbs lie. */
+  remoteLimbs: Quat[] | null = null;
+
   private immunity = 0;
   private minDown = 0;
   private maxDown = 0;
@@ -54,6 +84,7 @@ export class Player {
   private jumpHeld = false;
   private tackleHeld = false;
 
+  /** `ragdoll` is null in a match that only predicts what the server will say. */
   constructor(
     private readonly world: RAPIER.World,
     readonly id: number,
@@ -86,6 +117,45 @@ export class Player {
     return this.state === 'playing' && this.immunity <= 0;
   }
 
+  /** How each limb is turned in the world while the player is limp. */
+  limbTurns(): Quat[] | null {
+    if (!this.limp) return null;
+    return this.ragdoll ? this.ragdoll.bodies.map((b) => b.rotation()) : this.remoteLimbs;
+  }
+
+  save(): PlayerState {
+    const { state, stateTime, pos, vel, yaw, grounded, charge, kickCooldown, wantedKick, tackleCooldown } = this;
+    const { airTime, jumpHeld, passHeld, tackleHeld, dive, input } = this;
+    return {
+      state, stateTime, yaw, grounded, charge, kickCooldown, tackleCooldown, airTime, jumpHeld, passHeld, tackleHeld,
+      pos: { ...pos },
+      vel: { ...vel },
+      wantedKick: wantedKick && { ...wantedKick },
+      jumpQueued: Math.max(0, this.jumpQueued),
+      diveHit: dive.hit,
+      diveBall: dive.ball,
+      moveX: input.moveX,
+      moveZ: input.moveZ,
+      sprint: input.sprint,
+      shoot: input.shoot,
+    };
+  }
+
+  load(s: PlayerState) {
+    const { state, stateTime, pos, vel, yaw, grounded, charge, kickCooldown, tackleCooldown, airTime, jumpQueued } = s;
+    const { jumpHeld, passHeld, tackleHeld, moveX, moveZ, sprint, shoot } = s;
+    Object.assign(this, { state, stateTime, yaw, grounded, charge, kickCooldown, tackleCooldown, airTime, jumpQueued });
+    Object.assign(this, { jumpHeld, passHeld, tackleHeld });
+    this.wantedKick = s.wantedKick && { ...s.wantedKick };
+    this.dive = { hit: s.diveHit, ball: s.diveBall };
+    this.input = { ...idleInput(), moveX, moveZ, sprint, shoot, yaw, jump: jumpHeld, pass: passHeld, tackle: tackleHeld };
+    this.body.setEnabled(!this.limp);
+    this.body.setTranslation(pos, true);
+    this.body.setLinvel(vel, true);
+    Object.assign(this.pos, pos);
+    Object.assign(this.vel, vel);
+  }
+
   /** Put the player on the ground at a spot, standing still and unhurt. */
   place(x: number, z: number, yaw: number) {
     this.standUp(x, HALF_HEIGHT + 0.01, z);
@@ -108,6 +178,7 @@ export class Player {
 
     if (this.limp) {
       this.jumpHeld = this.input.jump;
+      if (!this.ragdoll) return; // the server decides when they get up
       const settled = Math.hypot(this.vel.x, this.vel.y, this.vel.z) < RAGDOLL.settleSpeed;
       if (this.stateTime > (settled ? this.minDown : this.maxDown)) this.getUp(events);
       return;
@@ -153,7 +224,7 @@ export class Player {
     events.push({ type: 'knockdown', player: this.id, by, cause, ...this.pos });
   }
 
-  private setState(state: PlayerState) {
+  private setState(state: MotionState) {
     this.state = state;
     this.stateTime = 0;
   }
@@ -220,7 +291,7 @@ export class Player {
     this.airTime = this.grounded ? 0 : this.airTime + dt;
     if (!this.grounded) this.fallSpeed = Math.max(0, -this.vel.y);
     if (!this.grounded || wasGrounded || this.state === 'diving') return;
-    if (this.fallSpeed > RAGDOLL.landingSpeed && this.vulnerable) {
+    if (this.fallSpeed > RAGDOLL.landingSpeed && this.vulnerable && this.ragdoll) {
       const dir = yawToDir(this.yaw);
       this.knockDown({ x: dir.x * 2, y: 1.5, z: dir.z * 2 }, 'landing', null, events);
     } else {

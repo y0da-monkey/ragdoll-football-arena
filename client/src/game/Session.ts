@@ -2,7 +2,7 @@ import { Bots } from '../../../shared/ai/Bots.ts';
 import type { Difficulty } from '../../../shared/ai/skills.ts';
 import { Match } from '../../../shared/sim/Match.ts';
 import type { GameEvent, PlayerInput, Team } from '../../../shared/sim/types.ts';
-import { LOOKS } from '../render/looks.ts';
+import { DOLL_NAMES } from '../../../shared/dolls.ts';
 
 export interface PlayerInfo {
   name: string;
@@ -16,9 +16,13 @@ export interface Session {
   /** Which player is ours, or null when only watching. */
   readonly localId: number | null;
   readonly players: PlayerInfo[];
+  /** Called when `players` has changed: somebody joined, left or came back. */
+  onPlayersChanged?: () => void;
   /** Round trip to the server in milliseconds, or null for offline matches. */
   readonly ping: number | null;
   readonly connected: boolean;
+  /** How fast time should pass here; differs from 1 by a hair to keep up with the server. */
+  readonly pace: number;
   /** Move the match on by one tick and report what happened. */
   tick(input: PlayerInput): GameEvent[];
   dispose(): void;
@@ -31,6 +35,7 @@ export class OfflineSession implements Session {
   readonly players: PlayerInfo[];
   readonly ping = null;
   readonly connected = true;
+  readonly pace = 1;
   private readonly bots: Bots;
   private readonly botIds: number[];
 
@@ -42,11 +47,11 @@ export class OfflineSession implements Session {
     this.localId = you ? you.team * 3 : null;
     this.botIds = [0, 1, 2, 3, 4, 5].filter((id) => id !== this.localId);
 
-    const spareLooks = LOOKS.map((_, i) => i).filter((i) => i !== you?.look);
+    const spareLooks = DOLL_NAMES.map((_, i) => i).filter((i) => i !== you?.look);
     this.players = this.match.players.map((p) => {
       if (you && p.id === this.localId) return { name: you.name, look: you.look, bot: false };
       const look = spareLooks.shift()!;
-      return { name: LOOKS[look].name, look, bot: true };
+      return { name: DOLL_NAMES[look], look, bot: true };
     });
   }
 

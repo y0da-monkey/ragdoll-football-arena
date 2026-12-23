@@ -36,6 +36,12 @@ export class Game {
     this.camera = new ChaseCamera(world.stage.camera);
     this.hud = localId === null ? null : new Hud(session);
     world.stage.scene.add(this.view.group);
+    session.onPlayersChanged = () => {
+      session.players.forEach((p, id) => {
+        this.view.players[id].wear(p.look);
+        this.hud?.rename(id, p.name);
+      });
+    };
     // Thumbs are busy enough without steering a camera, so phones start with it following the ball.
     if (isTouchDevice) this.toggleBallCam();
   }
@@ -49,7 +55,7 @@ export class Game {
     const { session, view, camera, world } = this;
     const me = view.me;
     if (!this.paused) {
-      this.behind = Math.min(MAX_CATCH_UP, this.behind + dt);
+      this.behind = Math.min(MAX_CATCH_UP, this.behind + dt * session.pace);
       for (; this.behind >= DT; this.behind -= DT) {
         const input = me ? this.input.sample(camera.yaw, camera.pitch) : idleInput();
         if (me) input.yaw = camera.aimFrom(me.player.pos);

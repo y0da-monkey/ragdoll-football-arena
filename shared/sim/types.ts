@@ -36,7 +36,7 @@ export const idleInput = (): PlayerInput => ({
 export type KickKind = 'shot' | 'pass' | 'poke';
 
 /** `ragdoll` is limp on the floor, `recovering` is climbing back to their feet. */
-export type PlayerState = 'playing' | 'diving' | 'ragdoll' | 'recovering';
+export type MotionState = 'playing' | 'diving' | 'ragdoll' | 'recovering';
 
 export type FallCause = 'tackle' | 'collision' | 'ball' | 'slip' | 'splat' | 'landing' | 'blast';
 

@@ -41,7 +41,7 @@ export class BallView {
   remember() {
     this.from.pos.copy(this.to.pos);
     this.from.rot.copy(this.to.rot);
-    this.to.pos.copy(this.ball.pos);
+    this.to.pos.copy(this.ball.pos).add(this.ball.drawOffset as THREE.Vector3);
     this.to.rot.copy(this.ball.body.rotation());
     // A reset is a jump, not a very fast shot.
     if (this.from.pos.distanceTo(this.to.pos) > 3) {

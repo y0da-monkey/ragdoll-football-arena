@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { KICK, RAGDOLL } from '../../../shared/tuning.ts';
-import { wrapAngle } from '../../../shared/sim/math.ts';
+import { wrapAngle, type Quat } from '../../../shared/sim/math.ts';
 import type { Match } from '../../../shared/sim/Match.ts';
 import type { Player } from '../../../shared/sim/Player.ts';
-import type { Ragdoll } from '../../../shared/sim/Ragdoll.ts';
 import { BONES } from '../../../shared/sim/skeleton.ts';
 import type { GameEvent } from '../../../shared/sim/types.ts';
 import { BallView } from './BallView.ts';
@@ -17,7 +16,7 @@ const LIMP_BLEND = 0.07;
 
 /** One player on screen. Remembers the last two ticks so that motion is smooth at any frame rate. */
 class PlayerView {
-  readonly doll: Doll;
+  doll: Doll;
   readonly animator = new DollAnimator();
   readonly motion: Motion = {
     pos: new THREE.Vector3(),
@@ -43,23 +42,34 @@ class PlayerView {
   private sinceSwitch = 9;
   private dustTimer = 0;
 
-  constructor(readonly player: Player, look: number) {
+  constructor(readonly player: Player, private look: number) {
     this.doll = new Doll(look, player.team, (player.id % 3) + 1);
     this.remember();
     this.remember();
   }
 
+  /** Swap the doll, for when somebody else takes over this seat. */
+  wear(look: number) {
+    if (look === this.look) return;
+    this.look = look;
+    const parent = this.doll.root.parent;
+    this.doll.dispose();
+    this.doll = new Doll(look, this.player.team, (this.player.id % 3) + 1);
+    parent?.add(this.doll.root);
+  }
+
   remember() {
     this.from.copy(this.to);
-    this.to.copy(this.player.pos);
+    this.to.copy(this.player.pos).add(this.player.drawOffset as THREE.Vector3);
     if (this.from.distanceTo(this.to) > 2.5) this.from.copy(this.to); // placed for a kick-off, not running
     this.fromYaw = this.toYaw;
     this.toYaw = this.player.yaw;
 
-    const limp = this.player.limp && this.player.ragdoll !== null;
+    const limbs = this.player.limbTurns();
+    const limp = limbs !== null;
     if (limp) {
       this.limpFrom.copy(this.limpTo);
-      readRagdoll(this.player.ragdoll!, this.limpTo);
+      readLimbs(limbs, this.to, this.limpTo);
       if (!this.wasLimp) this.limpFrom.copy(this.limpTo);
     }
     if (limp !== this.wasLimp) {
@@ -83,7 +93,11 @@ class PlayerView {
     m.lookAt.lerp(lookAt, Math.min(1, dt * 10));
 
     this.sinceSwitch += dt;
-    if (this.wasLimp) {
+    if (p.limp && !this.wasLimp) {
+      // An online dive just ended and the server has not said yet how the doll landed: hold the pose.
+      this.shown.pelvis.x += p.vel.x * dt;
+      this.shown.pelvis.z += p.vel.z * dt;
+    } else if (this.wasLimp) {
       this.shown.copy(this.limpFrom).blend(this.limpTo, alpha);
       if (this.sinceSwitch < LIMP_BLEND) this.blendFromBefore(this.sinceSwitch / LIMP_BLEND, m.pos);
     } else {
@@ -119,10 +133,10 @@ const world = BONES.map(() => new THREE.Quaternion());
 const inverse = new THREE.Quaternion();
 
 /** Physics knows how each limb is turned in the world; the model wants turns relative to the parent limb. */
-function readRagdoll(ragdoll: Ragdoll, pose: Pose) {
-  pose.pelvis.copy(ragdoll.bodies[0].translation());
+function readLimbs(limbs: Quat[], pelvis: THREE.Vector3, pose: Pose) {
+  pose.pelvis.copy(pelvis);
   BONES.forEach((bone, i) => {
-    world[i].copy(ragdoll.bodies[i].rotation());
+    world[i].copy(limbs[i] as THREE.Quaternion);
     pose.turns[i].copy(world[i]);
     if (bone.parent >= 0) pose.turns[i].premultiply(inverse.copy(world[bone.parent]).invert());
   });

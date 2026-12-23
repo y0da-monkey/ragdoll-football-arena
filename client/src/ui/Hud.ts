@@ -116,6 +116,7 @@ export class Hud {
       if (e.cause === 'tackle') this.report(`${by} flattened ${whom}`);
       else if (e.cause === 'ball' && e.by !== null) this.report(`${by} hit ${whom} with the ball`);
       else if (e.cause === 'collision' && e.by !== null) this.report(`${by} bowled ${whom} over`);
+      else if (e.cause === 'ball') this.report(`${who} got hit by a rebound`);
       else if (e.cause === 'slip') this.report(`${who} slipped`);
       else if (e.cause === 'splat') this.report(`${who} met the wall`);
     }

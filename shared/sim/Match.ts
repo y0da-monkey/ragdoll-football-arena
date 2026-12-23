@@ -41,17 +41,23 @@ export class Match {
 
   private readonly world = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 });
   readonly duration: number;
+  private readonly predicted: boolean;
   private kickoffs = 0;
   private concededBy: Team | null = null;
 
-  constructor(options: { duration?: number } = {}) {
+  /**
+   * `predicted` is for online clients: such a match runs ahead of the server so that controls feel
+   * instant, but it never decides goals, falls or the result.
+   */
+  constructor(options: { duration?: number; predicted?: boolean } = {}) {
     this.duration = options.duration ?? MATCH.duration;
+    this.predicted = options.predicted ?? false;
     this.clock = this.duration;
     this.world.timestep = DT;
     addArenaColliders(this.world);
     this.ball = new Ball(this.world);
     // Players 0-2 are the home team, 3-5 the away team.
-    this.players = [0, 1, 2, 3, 4, 5].map((id) => new Player(this.world, id, id < 3 ? 0 : 1));
+    this.players = [0, 1, 2, 3, 4, 5].map((id) => new Player(this.world, id, id < 3 ? 0 : 1, this.predicted ? null : undefined));
     this.restart();
   }
 
@@ -89,7 +95,8 @@ export class Match {
     this.world.step();
     for (const p of players) p.sync(this.events);
     ball.sync(this.events);
-    updateContacts(players, ball, this.events);
+    updateContacts(players, ball, this.events, this.predicted);
+    if (this.predicted) return;
     if (this.phase === 'playing') this.checkGoal();
     this.keepStats();
   }
@@ -110,8 +117,8 @@ export class Match {
       this.startPlay();
     } else if (this.phase === 'playing') {
       this.clock = Math.max(0, this.clock - DT);
-      if (this.clock === 0) this.timeUp();
-    } else if (this.phase === 'goal' && this.phaseTime >= MATCH.celebration) {
+      if (this.clock === 0 && !this.predicted) this.timeUp();
+    } else if (this.phase === 'goal' && !this.predicted && this.phaseTime >= MATCH.celebration) {
       if (this.goldenGoal || this.clock === 0) this.finish();
       else this.lineUp(this.concededBy);
     }
