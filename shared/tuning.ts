@@ -118,8 +118,8 @@ export const TACKLE = {
 };
 
 export const RAGDOLL = {
-  /** Closing speed at which two players knock each other over. Two sprinters head-on reach 17. */
-  collisionSpeed: 11.5,
+  /** Closing speed at which two players knock each other over. A sprinter meeting a jogger head-on reaches 15. */
+  collisionSpeed: 9.5,
   /** Teammates have to hit each other harder than that before anyone falls. */
   teammateFactor: 1.35,
   /** Players in the air have no footing and go down more easily. */

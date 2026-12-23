@@ -1,4 +1,5 @@
 import { DT } from '../../shared/tuning.ts';
+import { Bots } from '../../shared/ai/Bots.ts';
 import { Match } from '../../shared/sim/Match.ts';
 import { loadPhysics } from '../../shared/sim/physics.ts';
 import { Input } from './input/Input.ts';
@@ -20,6 +21,7 @@ const machine = new SewingMachine();
 stage.scene.add(arena.group, crowd.group, buildProps(), machine.group);
 
 const match = new Match();
+const bots = new Bots(match);
 const view = new MatchView(match, 0);
 stage.scene.add(view.group);
 const me = match.players[0];
@@ -35,6 +37,7 @@ let behind = 0;
 function advance(dt: number) {
   for (behind += dt; behind >= DT; behind -= DT) {
     me.input = { ...input.sample(camera.yaw, camera.pitch), yaw: camera.aimFrom(me.pos) };
+    bots.update([1, 2, 3, 4, 5]);
     match.step();
     view.afterTick();
     for (const e of match.events) {
