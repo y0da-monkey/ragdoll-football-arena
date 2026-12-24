@@ -51,7 +51,7 @@ function wander(t: number, id: number): PlayerInput {
 
 const codes: string[] = [];
 async function join(id: number) {
-  const socket = new WebSocket(url);
+  const socket = new WebSocket(url, { origin: 'https://y0da-monkey.github.io' }); // servers only let the game's own website in
   let last = 0;
   let pingSent = 0;
   let seated = false;
