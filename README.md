@@ -72,7 +72,7 @@ Open the game in two browser windows and press Play in both, and they will find 
 | --- | --- |
 | `npm run dev` | The game, reloading whenever you save a file |
 | `npm run dev:server` | The multiplayer server on port 8080, restarting whenever you save |
-| `npm test` | 118 tests of the rules, the physics, the AI, the network code and the server |
+| `npm test` | 119 tests of the rules, the physics, the AI, the network code and the server |
 | `npm run test:browser` | Plays the real game in up to six real browsers. Run `npx playwright install chromium` once before |
 | `npm run loadtest -- 200` | Connects 200 simulated players to a server and measures how it copes |
 | `npm run typecheck` | Checks the types |

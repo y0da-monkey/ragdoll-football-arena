@@ -162,3 +162,38 @@ minutes apart.
   updates a second for each, 99% of the gaps under 73 ms, nobody refused or dropped, processes 76% and 61% busy. The longest
   single gap was 0.9 seconds.
 - **Remaining limitations:** Simulated players run about and tackle at random. Real people have not played on it yet.
+
+## 24 December 2026, 11:17: No more stutter
+
+- **Why:** Noel: playing against AI is laggy and stuttery, but the dribbling is fine.
+- **Work and features:** A picture takes about 117 separate draw calls instead of about 310 and looks the same. Everything that can appear
+  in a match is made ready when it starts. "Auto" graphics only goes down, and only when pictures are really skipped.
+- **Bugs found and fixed:** "Auto" always went up to High on a 60 Hz screen, and that switch alone froze Noel's PC for 0.6 seconds. After
+  that it stayed on High even with a third of the pictures late, or it switched back and forth. The first kick, fall or goal had to wait for
+  the graphics card. Texts on the screen were painted again in every picture although they had not changed.
+- **Tested:** 105 automated tests. The browser test now fails if anything new appears in the middle of a match, or if a picture takes more than
+  130 draw calls. On Noel's PC, which has no separate graphics card, a picture took 21 to 23 ms in power-saving mode before and 12 ms right after.
+  Later measurements were between 12 and 20 ms, because Windows slows down windows that are not visible. One idea was dropped after measuring
+  it: drawing near things first made no difference.
+- **Remaining limitations:** Measured per picture, not while somebody was playing. Players with a strong graphics card have to choose High by hand.
+
+## 24 December 2026, 11:48: Statistics
+
+- **Why:** Noel wants to know how many people visit and play, without collecting anything personal.
+- **Work and features:** The game server counts visitors, players, returning players, sessions and matches, and a page shows them. Cloudflare Web
+  Analytics is prepared for page views. A switch in the settings, and docs/ANALYTICS.md with what the numbers mean and cannot tell.
+- **Bugs found and fixed:** On the first version of the page, long bars were cut off, so 110 and 210 visitors looked the same.
+- **Tested:** 118 automated tests and the browser test. The Docker image was built and tried for the first time, on GitHub: it keeps its numbers when
+  it restarts and does not run as root. On the live website, one visit and one match from Noel's PC were counted correctly, and 200 simulated
+  players were not counted. They got 19.9 updates a second each, nobody was dropped, and the processes were 78% and 77% busy.
+- **Remaining limitations:** Until the server has a volume, the numbers start again with every restart. Until there is a token, Cloudflare counts nothing.
+
+## 24 December 2026, 11:58: The ball no longer jumps online
+
+- **Why:** Found while looking for more stutter over Noel's connection.
+- **Work and features:** Online, a late shot by somebody else now flies from where the ball was seen last.
+- **Bugs found and fixed:** News of a shot arrives about 200 ms late. By then the ball is up to 6 metres away, and corrections of more than 2.5 metres were
+  shown as a jump. With that delay it happened 71 times in three minutes. The older test only looked at players, not at the ball.
+- **Tested:** 119 automated tests. In the same simulation there are no jumps any more, and the ball never looks faster than 46 m/s (a hard shot flies
+  at up to 32).
+- **Remaining limitations:** Shots by others still arrive late. Only a server closer to the players helps against that.

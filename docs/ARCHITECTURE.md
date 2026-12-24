@@ -99,7 +99,8 @@ News from the server is always a little old. [`Predictor`](../shared/net/Predict
 3. A snapshot arrives and says how things really were a moment ago. The copy jumps back to that moment and
    replays the buttons you pressed since.
 4. If the result differs from what is on screen, the difference is not shown as a jump. It melts away over
-   about a quarter of a second.
+   about a quarter of a second. When somebody else shoots, that can be several metres, because the news is a
+   fifth of a second old. Only the line-up for a kick-off is sudden.
 
 Goals, falls and results are never predicted. They wait for the server, because taking back a goal would be
 worse than showing it a tenth of a second late.

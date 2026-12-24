@@ -228,3 +228,34 @@ test('other players glide across the screen, even with 100 ms of lag', () => {
   // Sudden changes of speed in m/s. A sprinter braking hard makes about 1 per tick; 20 looks like teleporting.
   expect(jumps[Math.floor(jumps.length * 0.99)]).toBeLessThan(6);
 });
+
+test('the ball flies too, and never jumps, when somebody else kicks it 200 ms ago', () => {
+  const link = connected(6);
+  const bots = new Bots(link.server, 'normal', 1);
+  const { match } = link.predictor;
+  const drawn = (t: { pos: typeof match.ball.pos; drawOffset: typeof match.ball.pos }) => ({
+    x: t.pos.x + t.drawOffset.x, y: t.pos.y + t.drawOffset.y, z: t.pos.z + t.drawOffset.z,
+  });
+  let last: ReturnType<typeof drawn> | null = null;
+  let fastest = 0;
+  let lineUps = 0;
+  let phase = match.phase;
+  for (let t = 0; t < 60 * 60; t++) {
+    link.tick(idleInput());
+    bots.update([1, 2, 3, 4, 5]);
+    if (t === 60 * 30) link.server.ball.place(20, 0); // a goal, so that there is a line-up as well
+    if (match.phase === 'kickoff' && phase !== 'kickoff') {
+      // Being put in place for a kick-off is the one thing that is meant to be sudden.
+      lineUps++;
+      expect(near(drawn(match.ball), { x: 0, y: match.ball.pos.y, z: 0 })).toBeLessThan(0.05);
+      match.players.forEach((p) => expect(near(drawn(p), p.pos)).toBeLessThan(0.05));
+    }
+    phase = match.phase;
+    const now = drawn(match.ball);
+    if (last && phase === 'playing' && t > 60) fastest = Math.max(fastest, near(now, last) / DT);
+    last = phase === 'playing' ? now : null;
+  }
+  expect(lineUps).toBeGreaterThan(0);
+  // The hardest shot flies at 32 m/s. Catching up may look faster for a moment, but 150 would be a jump of 2.5 m.
+  expect(fastest).toBeLessThan(60);
+});

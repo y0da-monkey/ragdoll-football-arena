@@ -5,8 +5,11 @@ import type { PlayerInput, Vec3 } from '../sim/types.ts';
 import { quantizeInput } from './inputs.ts';
 import { decodeSnapshot, loadSnapshot, type Snapshot } from './snapshot.ts';
 
-/** Bigger jumps than this are shown at once: somebody was moved for a kick-off, not mispredicted. */
-const SNAP_DISTANCE = 2.5;
+/**
+ * Corrections up to this size are blended. It has to be a lot: when somebody else shoots, the news comes a fifth of
+ * a second late, and by then the ball is metres away. Anything bigger means that the connection was stuck.
+ */
+const SNAP_DISTANCE = 9;
 /** How quickly corrections are blended away: most of it within a quarter of a second. Higher is truer but jerkier. */
 const SMOOTHING = 9;
 /** With this many inputs unanswered (one second) the connection is stuck, and old ones are given up on. */
@@ -84,6 +87,8 @@ export class Predictor {
     this.inbox = null;
     this.ticksBetween = Math.min(6, Math.max(1, this.sinceSnapshot));
     this.sinceSnapshot = 0;
+    // The only sudden moves in the game: everybody gets put in place for a kick-off.
+    const linedUp = !this.hasState || (s.phase === 'kickoff' && this.match.phase !== 'kickoff');
     this.lastTick = s.tick;
     this.queued = s.queued;
 
@@ -108,7 +113,7 @@ export class Predictor {
       const o = t.drawOffset;
       const v = this.drift[i];
       add(o, error);
-      if (Math.hypot(o.x, o.y, o.z) > SNAP_DISTANCE) {
+      if (linedUp || Math.hypot(o.x, o.y, o.z) > SNAP_DISTANCE) {
         Object.assign(o, { x: 0, y: 0, z: 0 });
         Object.assign(v, o);
       } else if (state && was === state) {
