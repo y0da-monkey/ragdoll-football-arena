@@ -158,6 +158,33 @@ test('prediction needs almost no correcting while running about', () => {
   expect(worst).toBeLessThan(0.12);
 });
 
+test('the ball stays glued to your feet online too, even with 130 ms of lag', () => {
+  const link = connected(4);
+  link.server.players.slice(1).forEach((p, i) => p.place(-17 + i, 10, 0));
+  link.server.players[0].place(0, 0, EAST);
+  link.server.ball.place(1, 0);
+  const { players: [me], ball } = link.predictor.match;
+  let furthest = 0;
+  let nearest = 9;
+  let worst = 0;
+  for (let t = 0; t < 600; t++) {
+    const a = Math.floor(t / 25) * 2.2; // a sharp turn every 0.4 s
+    const home = Math.hypot(me.pos.x, me.pos.z) > 6;
+    const x = home ? -me.pos.x : Math.sin(a);
+    const z = home ? -me.pos.z : Math.cos(a);
+    link.tick({ ...idleInput(), moveX: x, moveZ: z, yaw: a, sprint: t % 200 > 100 });
+    if (t < 60) continue;
+    const drawn = Math.hypot(ball.pos.x + ball.drawOffset.x - me.pos.x - me.drawOffset.x, ball.pos.z + ball.drawOffset.z - me.pos.z - me.drawOffset.z);
+    furthest = Math.max(furthest, drawn);
+    nearest = Math.min(nearest, drawn);
+    worst = Math.max(worst, Math.hypot(ball.drawOffset.x, ball.drawOffset.z));
+    expect(ball.owner).toBe(0);
+  }
+  expect(furthest).toBeLessThan(1.8);
+  expect(nearest).toBeGreaterThan(0.65);
+  expect(worst).toBeLessThan(0.15);
+});
+
 test('your own kick moves the ball at once, long before the server confirms it', () => {
   const link = connected(6);
   link.server.players.slice(1).forEach((p, i) => p.place(-17 + i, 10, 0));

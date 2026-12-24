@@ -32,6 +32,11 @@ export class Sound {
     if (power > 0.6) this.tone(out, 'sine', [[0, 120], [0.26, 62]], 0.3, 0.45);
   }
 
+  /** A foot on the ball while dribbling, or bringing a pass under control. */
+  touch(speed: number, volume = 1, pan = 0) {
+    this.tone(this.out(volume * Math.min(0.5, 0.1 + speed / 40), pan), 'sine', [[0, 260], [0.04, 130]], 0.06, 0.8);
+  }
+
   bounce(speed: number, volume = 1, pan = 0) {
     const out = this.out(volume * (0.12 + Math.min(1, speed / 22) * 0.55), pan);
     this.tone(out, 'sine', [[0, 175], [0.07, 76]], 0.11, 0.9);

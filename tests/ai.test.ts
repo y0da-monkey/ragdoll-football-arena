@@ -66,6 +66,33 @@ test('a bot dives at opponents who run at it with the ball', () => {
   expect(log.some((e) => e.type === 'dive' && e.player === 0)).toBe(true);
 });
 
+test('nobody can simply sprint through a whole team with the ball, though it gets easier on easy', () => {
+  const goalsFrom30Runs = (difficulty: 'easy' | 'normal' | 'hard') => {
+    let goals = 0;
+    for (let i = 0; i < 30; i++) {
+      const match = new Match();
+      match.startPlay();
+      const bots = new Bots(match, difficulty, i + 1);
+      const me = match.players[0];
+      me.place(-8, (i % 5) * 2 - 4, EAST);
+      match.ball.place(-7, (i % 5) * 2 - 4);
+      for (let t = 0; t < 6 * TICK_RATE && match.phase === 'playing'; t++) {
+        bots.update([1, 2, 3, 4, 5]);
+        const goal = Math.atan2(ARENA.halfLength + 0.5 - me.pos.x, -me.pos.z);
+        me.input = { ...me.input, moveX: Math.sin(goal), moveZ: Math.cos(goal), yaw: goal, sprint: true };
+        match.step();
+      }
+      goals += match.score[0];
+      match.dispose();
+    }
+    return goals;
+  };
+  const [easy, normal, hard] = (['easy', 'normal', 'hard'] as const).map(goalsFrom30Runs);
+  expect(normal).toBeLessThan(13);
+  expect(hard).toBeLessThan(7);
+  expect(easy).toBeGreaterThan(normal);
+});
+
 test('a bot under pressure passes to a teammate in space', () => {
   park(2, 5);
   let passes = 0;

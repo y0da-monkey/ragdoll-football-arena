@@ -62,7 +62,7 @@ export class OnlineSession implements Session {
       this.net.sendBytes(encodeInputs(seq - this.outbox.length + 1, this.outbox));
       this.outbox = [];
     }
-    const own = this.match.events.filter((e) => e.type === 'bounce' || ('player' in e && e.player === this.localId));
+    const own = this.match.events.filter((e) => e.type === 'bounce' || e.type === 'touch' || ('player' in e && e.player === this.localId));
     const events = [...own, ...this.news];
     this.news = [];
     return events;

@@ -22,14 +22,14 @@ export interface Snapshot {
   goldenGoal: boolean;
   winner: Team | null;
   score: [number, number];
-  ball: { pos: Vec3; vel: Vec3; spin: Vec3; owner: number | null; kicker: number | null };
+  ball: { pos: Vec3; vel: Vec3; spin: Vec3; owner: number | null; stride: number; kicker: number | null; passed: boolean };
   players: (PlayerState & { limbs: Quat[] | null })[];
 }
 
 export const SNAPSHOT_PACKET = 2;
 const ACK_AT = 5;
 const HEADER = 18;
-const BALL_SIZE = 20;
+const BALL_SIZE = 21;
 const PLAYER_SIZE = 26;
 const LIMBS_SIZE = BONES.length * 4;
 
@@ -42,6 +42,7 @@ const POS = 500; // 2 mm steps
 const VEL = 200;
 const SPIN = 200;
 const TURN = 32767 / Math.PI;
+const STRIDE = 255 / (Math.PI * 2);
 
 export function takeSnapshot(match: Match, tick: number): Snapshot {
   const { phase, phaseTime, clock, goldenGoal, winner, ball } = match;
@@ -55,7 +56,10 @@ export function takeSnapshot(match: Match, tick: number): Snapshot {
     goldenGoal,
     winner,
     score: [...match.score],
-    ball: { pos: { ...ball.pos }, vel: { ...ball.vel }, spin: ball.body.angvel(), owner: ball.owner, kicker: ball.lastKick?.player ?? null },
+    ball: {
+      pos: { ...ball.pos }, vel: { ...ball.vel }, spin: ball.body.angvel(), owner: ball.owner, stride: ball.stride,
+      kicker: ball.lastKick?.player ?? null, passed: ball.lastKick?.kind === 'pass',
+    },
     players: match.players.map((p) => ({ ...p.save(), limbs: p.limbTurns() })),
   };
 }
@@ -71,8 +75,12 @@ export function loadSnapshot(match: Match, s: Snapshot) {
   Object.assign(ball.pos, s.ball.pos);
   Object.assign(ball.vel, s.ball.vel);
   ball.owner = s.ball.owner;
-  ball.lastKick = s.ball.kicker === null ? null : { player: s.ball.kicker, kind: 'shot', target: null, age: 1 };
-  match.players.forEach((p, i) => p.load(s.players[i]));
+  ball.stride = s.ball.stride;
+  ball.lastKick = s.ball.kicker === null ? null : { player: s.ball.kicker, kind: s.ball.passed ? 'pass' : 'shot', target: null, age: 1 };
+  match.players.forEach((p, i) => {
+    p.load(s.players[i]);
+    p.hasBall = s.ball.owner === i;
+  });
 }
 
 export function encodeSnapshot(s: Snapshot) {
@@ -101,7 +109,8 @@ export function encodeSnapshot(s: Snapshot) {
   vec(s.ball.vel, VEL);
   vec(s.ball.spin, SPIN);
   u8(s.ball.owner ?? NOBODY);
-  u8(s.ball.kicker ?? NOBODY);
+  u8(s.ball.stride * STRIDE);
+  u8(s.ball.kicker === null ? NOBODY : s.ball.kicker | (Number(s.ball.passed) << 3));
 
   for (const p of s.players) {
     const flags = [p.grounded, p.sprint, p.shoot, p.jumpHeld, p.passHeld, p.tackleHeld];
@@ -152,7 +161,9 @@ export function decodeSnapshot(bytes: Uint8Array): Snapshot {
   const score: [number, number] = [u8(), u8()];
   const limp = u8();
   const winner = (bits >> 3) & 3;
-  const ball = { pos: vec(POS), vel: vec(VEL), spin: vec(SPIN), owner: id(u8()), kicker: id(u8()) };
+  const moving = { pos: vec(POS), vel: vec(VEL), spin: vec(SPIN), owner: id(u8()), stride: u8() / STRIDE };
+  const kicked = id(u8());
+  const ball = { ...moving, kicker: kicked === null ? null : kicked & 7, passed: kicked !== null && kicked > 7 };
 
   const players: Snapshot['players'] = [];
   for (let i = 0; i < 6; i++) {

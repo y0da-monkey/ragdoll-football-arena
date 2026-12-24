@@ -48,10 +48,13 @@ export class Brain {
     const real = match.ball;
     const atFeet = distance(me.pos, real.pos) < KICK.reach - 0.1 && real.pos.y < 1.9;
     if (this.shot) this.keepCharging(s, input);
-    else if (atFeet && (real.owner === me.id || real.owner === null)) this.withBall(s, input, deciding);
-    else if (s.role === 'chase') this.chase(s, input, deciding);
-    else if (s.role === 'support') this.support(s, input);
-    else this.guard(s, input);
+    else if (me.hasBall || (atFeet && real.owner === null)) this.withBall(s, input, deciding);
+    else {
+      if (s.role === 'chase') this.chase(s, input);
+      else if (s.role === 'support') this.support(s, input);
+      else this.guard(s, input);
+      if (deciding) this.diveIn(s, input);
+    }
     return input;
   }
 
@@ -68,7 +71,9 @@ export class Brain {
     if (deciding) {
       const target = this.bestShot(ball, goal, foes);
       const sure = target.room > 0.8 || range < 5.5;
-      if (range < this.skill.shootRange && sure) return this.startShot(s, input, target, range);
+      // With nobody close, carry the ball nearer to the goal first.
+      const shootFrom = this.skill.shootRange * (pressure > 3 ? 0.6 : 1);
+      if (range < shootFrom && sure) return this.startShot(s, input, target, range);
 
       const pass = this.bestPass(s, foes, range);
       if (pass && (pass.value > 1.7 || (pressure < 3.2 && pass.value > 0.7))) {
@@ -81,7 +86,7 @@ export class Brain {
         // Get it out of there: long, high and roughly forwards.
         return this.startShot(s, input, { x: goal.x, z: this.wander * 8 }, 14, 0.3);
       }
-      if (range < this.skill.shootRange && pressure < 1.8) return this.startShot(s, input, target, range);
+      if (range < this.skill.shootRange && pressure < 1.8 && target.room > 0.45) return this.startShot(s, input, target, range);
     }
     this.dribble(s, input, goal, foes);
   }
@@ -113,7 +118,8 @@ export class Brain {
 
   private bestShot(ball: Spot, goal: Spot, foes: Player[]) {
     let best = { x: goal.x, z: 0, room: -1 };
-    for (const z of [-0.72, -0.35, 0, 0.35, 0.72].map((k) => k * G)) {
+    // Straight down the middle unless a corner is clearly more open.
+    for (const z of [0, -0.35, 0.35, -0.72, 0.72].map((k) => k * G)) {
       const room = laneWidth(ball, { x: goal.x, z }, foes);
       if (room > best.room + 0.05) best = { x: goal.x, z, room };
     }
@@ -165,11 +171,11 @@ export class Brain {
 
   // ---- Without the ball ----------------------------------------------------------------------
 
-  private chase(s: Situation, input: PlayerInput, deciding: boolean) {
+  private chase(s: Situation, input: PlayerInput) {
     const { me, match, ball } = s;
     const foes = this.foesOf(s);
     const carrier = foes.find((f) => f.id === match.ball.owner);
-    if (carrier) return this.press(s, input, carrier, deciding);
+    if (carrier) return this.press(s, input, carrier);
 
     const meet = interception(me, ball);
     const gap = distance(me.pos, meet);
@@ -194,25 +200,31 @@ export class Brain {
     }
   }
 
-  /** Close down the player with the ball and dive in when the moment is right. */
-  private press(s: Situation, input: PlayerInput, carrier: Player, deciding: boolean) {
+  /** Close down the player with the ball. */
+  private press(s: Situation, input: PlayerInput, carrier: Player) {
     const { me } = s;
     const ownGoal = this.goalOf(me, false);
     const ahead = { x: carrier.pos.x + carrier.vel.x * 0.25, z: carrier.pos.z + carrier.vel.z * 0.25 };
     const back = distance(ownGoal, ahead) || 1;
     const target = { x: ahead.x + ((ownGoal.x - ahead.x) / back) * 0.9, z: ahead.z + ((ownGoal.z - ahead.z) / back) * 0.9 };
     this.goTo(s, input, target);
-    const gap = distance(me.pos, ahead);
-    input.sprint = gap > 3 && this.skill.sprint > 0.4;
+    input.sprint = distance(me.pos, ahead) > 3 && this.skill.sprint > 0.4;
+  }
 
+  /** Throw a tackle when whoever has the ball comes within range. The last man cannot afford to wait. */
+  private diveIn(s: Situation, input: PlayerInput) {
+    const { me, match } = s;
+    const carrier = this.foesOf(s).find((f) => f.hasBall);
+    if (!carrier || !carrier.vulnerable || me.tackleCooldown > 0) return;
+    const ahead = { x: carrier.pos.x + carrier.vel.x * 0.2, z: carrier.pos.z + carrier.vel.z * 0.2 };
+    const gap = distance(me.pos, ahead);
     const towards = dirToYaw(ahead.x - me.pos.x, ahead.z - me.pos.z);
-    const lined = Math.abs(wrapAngle(towards - me.yaw)) < 0.5;
-    const eager = this.skill.tackle * (carrier.charge > 0 ? 2 : 1);
-    if (deciding && me.tackleCooldown === 0 && carrier.vulnerable && gap > 1 && gap < 3.1 && lined && this.random() < eager) {
-      input.moveX = Math.sin(towards);
-      input.moveZ = Math.cos(towards);
-      input.tackle = true;
-    }
+    const lastMan = s.role === 'anchor' && distance(match.ball.pos, this.goalOf(me, false)) < 9;
+    if (gap > 3.1 || (!lastMan && (gap < 1 || Math.abs(wrapAngle(towards - me.yaw)) > 0.5))) return;
+    if (this.random() > this.skill.tackle * (lastMan || carrier.charge > 0 ? 2 : 1)) return;
+    input.moveX = Math.sin(towards);
+    input.moveZ = Math.cos(towards);
+    input.tackle = true;
   }
 
   private support(s: Situation, input: PlayerInput) {

@@ -20,6 +20,7 @@ export class MenuStage {
     grounded: true,
     diving: false,
     charge: 0,
+    dribble: null,
     lookAt: new THREE.Vector3(0, 1.5, 30),
   };
   private readonly pointer = new THREE.Vector2();

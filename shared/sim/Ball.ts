@@ -15,6 +15,8 @@ export class Ball {
 
   /** Id of the player dribbling it, or null while the ball is loose. */
   owner: number | null = null;
+  /** Where the dribbler is in their run, 0 to 2 PI. The right foot touches the ball at 0. */
+  stride = 0;
   /** The last players to touch it, most recent first. Decides goals and assists. */
   touches: number[] = [];
   lastKick: { player: number; kind: KickKind; target: number | null; age: number } | null = null;
@@ -83,7 +85,7 @@ export class Ball {
     Object.assign(this.pos, this.body.translation());
     Object.assign(this.vel, this.body.linvel());
     const jolt = Math.hypot(this.vel.x - before.x, this.vel.y - before.y, this.vel.z - before.z);
-    if (events && jolt > 2.5) events.push({ type: 'bounce', speed: jolt, ...this.pos });
+    if (events && jolt > 2.5 && this.owner === null) events.push({ type: 'bounce', speed: jolt, ...this.pos });
   }
 
   /** Which team just scored, if the whole ball is over a goal line. The walls leave no other way there. */

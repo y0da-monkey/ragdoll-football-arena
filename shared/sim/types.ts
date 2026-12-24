@@ -56,6 +56,8 @@ export type GameEvent =
   | { type: 'jump'; player: number }
   | { type: 'land'; player: number; speed: number }
   | ({ type: 'kick'; player: number; kind: KickKind; power: number; target: number | null } & Vec3)
+  /** The ball is brought under control, or pushed along by whoever is dribbling. */
+  | ({ type: 'touch'; player: number; speed: number } & Vec3)
   /** A kick that missed the ball. */
   | { type: 'swing'; player: number }
   | ({ type: 'bounce'; speed: number } & Vec3)

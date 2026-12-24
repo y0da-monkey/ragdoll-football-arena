@@ -6,7 +6,7 @@ import type { GameEvent, PlayerStats, Team } from '../sim/types.ts';
  * Raise this number whenever messages, inputs or snapshots change shape, so that an old tab gets
  * told to reload instead of misbehaving.
  */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export const MAX_NAME = 14;
 

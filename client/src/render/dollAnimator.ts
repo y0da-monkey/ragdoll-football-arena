@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PLAYER } from '../../../shared/tuning.ts';
 import { clamp, lerp, wrapAngle } from '../../../shared/sim/math.ts';
+import { strideRate } from '../../../shared/sim/possession.ts';
 import { B, BONES, PELVIS_HEIGHT } from '../../../shared/sim/skeleton.ts';
 import { Pose } from './Doll.ts';
 
@@ -14,6 +15,8 @@ export interface Motion {
   diving: boolean;
   /** 0 when not shooting, up to 1 for a fully charged shot. */
   charge: number;
+  /** Where in its run the doll is while dribbling (see `Ball.stride`), or null without the ball. */
+  dribble: number | null;
   lookAt: THREE.Vector3;
 }
 
@@ -38,6 +41,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const yawTurn = new THREE.Quaternion();
 const euler = new THREE.Euler();
 const KICK_TIME = 0.34;
+/** Point in the run cycle where the right foot is furthest forward. */
+const RIGHT_FOOT_FORWARD = Math.PI * 1.5;
 
 /** Turns movement into a pose with code instead of recorded animation clips. */
 export class DollAnimator {
@@ -58,6 +63,7 @@ export class DollAnimator {
   private headPitch = 0;
   private air = 0;
   private dive = 0;
+  private withBall = 0;
 
   /** Swing the leg. */
   kick() {
@@ -102,7 +108,8 @@ export class DollAnimator {
 
     for (const b of this.bends) b.set(0, 0, 0);
     let height = PELVIS_HEIGHT;
-    height += this.runCycle(forward, sideways, speed, effort, sprint, dt);
+    height += this.runCycle(forward, sideways, speed, effort, sprint, dt, m.dribble);
+    height -= this.dribble(m.dribble, effort, dt);
     this.inTheAir(m.vel.y);
     if (m.charge > 0) this.windUp(m.charge);
     if (this.kickAge < KICK_TIME) this.swing(this.kickAge / KICK_TIME);
@@ -133,9 +140,11 @@ export class DollAnimator {
     return this.pose;
   }
 
-  private runCycle(forward: number, sideways: number, speed: number, effort: number, sprint: number, dt: number) {
+  private runCycle(forward: number, sideways: number, speed: number, effort: number, sprint: number, dt: number, ball: number | null) {
     const b = this.bends;
-    this.stride += speed * dt * lerp(3.3, 2.5, sprint);
+    this.stride += speed * dt * strideRate(speed);
+    // Fall into step with the ball, so that the foot is there at the moment it gets pushed.
+    if (ball !== null) this.stride += wrapAngle(ball + RIGHT_FOOT_FORWARD - this.stride) * Math.min(1, dt * 12);
     const ahead = speed > 0.1 ? forward / speed : 0;
     const side = speed > 0.1 ? sideways / speed : 0;
     const reach = effort * lerp(0.85, 1.15, sprint);
@@ -158,6 +167,23 @@ export class DollAnimator {
     b[B.chest].x = Math.sin(this.clock * 2.1) * 0.018;
     b[B.head].z = Math.sin(this.stride) * 0.07 * effort;
     return Math.abs(Math.sin(this.stride)) * 0.075 * effort - 0.03 * effort;
+  }
+
+  /** Low over the ball, arms out for balance, and a push from the right foot at every touch. */
+  private dribble(stride: number | null, effort: number, dt: number) {
+    this.withBall += ((stride === null ? 0 : 1) - this.withBall) * Math.min(1, dt * 9);
+    const amount = this.withBall;
+    const b = this.bends;
+    const touch = stride === null ? 0 : Math.max(0, Math.cos(stride)) ** 6 * effort * amount;
+    b[B.thighR].x -= touch * 0.3;
+    b[B.shinR].x -= touch * 0.45;
+    b[B.chest].x += amount * 0.1;
+    for (const [upper, d] of [[B.upperArmL, 1], [B.upperArmR, -1]]) b[upper].z += d * amount * 0.34;
+    for (const [thigh, shin] of [[B.thighL, B.shinL], [B.thighR, B.shinR]]) {
+      b[thigh].x -= amount * 0.14;
+      b[shin].x += amount * 0.26;
+    }
+    return amount * 0.035;
   }
 
   private inTheAir(vy: number) {

@@ -17,7 +17,7 @@ const TAKEOVER_TICKS = TICK_RATE * 3;
 const MAX_QUEUE = 12;
 const QUEUE_AFTER_SKIP = 4;
 /** Clients work these out for themselves from the ball and player movement. */
-const LOCAL_EVENTS = new Set<GameEvent['type']>(['bounce', 'land', 'jump', 'getup']);
+const LOCAL_EVENTS = new Set<GameEvent['type']>(['touch', 'bounce', 'land', 'jump', 'getup']);
 
 /** Where a member's messages go. Null while they are disconnected. */
 export interface Connection {

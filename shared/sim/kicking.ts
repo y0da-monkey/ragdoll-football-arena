@@ -1,4 +1,5 @@
-import { ARENA, KICK, PASS, PLAYER } from '../tuning.ts';
+import { ARENA, BALL, DRIBBLE, KICK, PASS, PLAYER } from '../tuning.ts';
+import { keepInside } from './arenaShape.ts';
 import type { Ball } from './Ball.ts';
 import { clamp, lerp, wrapAngle, yawToDir } from './math.ts';
 import type { Player } from './Player.ts';
@@ -27,9 +28,10 @@ export function updateKicking(p: Player, players: Player[], ball: Ball, dt: numb
   const want = p.wantedKick;
   if (!want) return;
   if (canKick(p, ball)) {
+    if (ball.owner !== null) players[ball.owner].kickCooldown = DRIBBLE.robbed;
     if (want.kind === 'shot') shoot(p, ball, want.power, events);
     else pass(p, players, ball, events);
-    p.kickCooldown = KICK.cooldown;
+    p.kickCooldown = want.kind === 'shot' ? KICK.cooldown : PASS.cooldown;
     p.wantedKick = null;
     return;
   }
@@ -43,6 +45,7 @@ export function updateKicking(p: Player, players: Player[], ball: Ball, dt: numb
 /** Is the ball close enough to kick right now? The HUD lights up the crosshair with this too. */
 export function canKick(p: Player, ball: Ball) {
   if (p.state !== 'playing' || p.kickCooldown > 0) return false;
+  if (ball.owner === p.id) return true;
   const dx = ball.pos.x - p.pos.x;
   const dz = ball.pos.z - p.pos.z;
   // Measure from the nearest point of the body, so headers and low balls both count.
@@ -67,11 +70,16 @@ function pass(p: Player, players: Player[], ball: Ball, events: GameEvent[]) {
   let yaw = p.input.yaw;
   let speed = 12;
   if (mate) {
-    const distance = Math.hypot(mate.pos.x - ball.pos.x, mate.pos.z - ball.pos.z);
-    speed = clamp(5.5 + distance * 0.85, PASS.minSpeed, PASS.maxSpeed);
-    // Play it into their path rather than to where they are now.
-    const travel = (distance / speed) * 0.85;
-    yaw = Math.atan2(mate.pos.x + mate.vel.x * travel - ball.pos.x, mate.pos.z + mate.vel.z * travel - ball.pos.z);
+    // Play it into their path rather than to where they are now. How long it takes depends on where
+    // that is, and the other way round, so work it out in a few rounds.
+    let spot = { x: mate.pos.x, z: mate.pos.z };
+    for (let round = 0; round < 3; round++) {
+      const distance = Math.hypot(spot.x - ball.pos.x, spot.z - ball.pos.z);
+      speed = clamp(5.5 + distance * 0.85, PASS.minSpeed, PASS.maxSpeed);
+      const time = -Math.log(Math.max(0.1, 1 - (distance * BALL.rollDrag) / speed)) / BALL.rollDrag; // it slows down on the way
+      spot = keepInside(mate.pos.x + mate.vel.x * time, mate.pos.z + mate.vel.z * time, 1);
+    }
+    yaw = Math.atan2(spot.x - ball.pos.x, spot.z - ball.pos.z);
   }
   strike(p, ball, yaw, PASS.loft, speed, 1);
   const target = mate?.id ?? null;

@@ -57,19 +57,29 @@ export const BALL = {
 };
 
 export const DRIBBLE = {
-  /** The ball has to be this close to the feet to be under control. */
-  radius: 1.4,
-  /** A ball coming in faster than this (relative to the player) just bounces off. */
-  maxRelativeSpeed: 10,
-  /** How strongly a player can nudge the ball back in front of them, in m/s^2. */
-  touch: 55,
-  /** Much looser at a sprint: going fast means giving up close control. */
-  sprintTouch: 15,
-  /** How far in front of the player the ball is kept: tight at a jog, a big touch ahead at a sprint. */
-  lead: 0.9,
-  sprintLead: 1.2,
-  /** Kept at the right foot, where the shoulder camera can see it. */
-  side: 0.22,
+  /** A loose ball this close to a player is brought under control... */
+  reach: 1.4,
+  /** ...unless it moves faster than this, relative to the player. Passes from a teammate are expected, so easier. */
+  catchLoose: 11,
+  catchPass: 30,
+  /** Once under control, the ball has to get this far away to be lost. */
+  keep: 2.3,
+  /** Distance from the middle of the body to the ball when the foot is on it. They touch at 0.8. */
+  near: 0.87,
+  /** How much further every touch sends it: at a jog, and at a full sprint. */
+  jogTouch: 0.3,
+  sprintTouch: 0.52,
+  /** Kept a little to the right (radians): for the right foot, and so that the shoulder camera can see it. */
+  side: 0.24,
+  /** How quickly the ball follows the feet, how fast it can be swung round the body (radians per second)... */
+  pull: 15,
+  turnSpeed: 17,
+  /** ...and the hardest push it can get, in m/s^2. Lower feels heavier and looser. */
+  grip: 280,
+  /** Top speed at a sprint with the ball. Players without it are faster, so they can catch up. */
+  sprintSpeed: 8.1,
+  /** After losing the ball to an opponent, a player cannot touch it for this long. */
+  robbed: 0.5,
 };
 
 export const KICK = {
@@ -95,9 +105,11 @@ export const KICK = {
 export const PASS = {
   /** Teammates within this angle of where you look can be picked as the target (radians). */
   cone: 0.85,
-  minSpeed: 8,
-  maxSpeed: 20,
+  minSpeed: 9,
+  maxSpeed: 25,
   loft: 0.03,
+  /** The passer leaves the ball alone for this long, or they would run into their own pass. */
+  cooldown: 0.5,
 };
 
 export const TACKLE = {
@@ -127,7 +139,7 @@ export const RAGDOLL = {
   /** A gentler knock than this is not even noticed; in between, players just wobble. */
   bumpSpeed: 5,
   /** Ball speed that floors whoever is standing in the way. */
-  ballSpeed: 18,
+  ballSpeed: 20,
   /** Falling faster than this ends in a heap instead of a landing. */
   landingSpeed: 10.5,
   /** Flying into a wall faster than this. */

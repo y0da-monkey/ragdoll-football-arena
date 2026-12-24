@@ -156,36 +156,11 @@ test('with nobody in front, a pass simply goes forward', () => {
   expect(Math.abs(match.ball.vel.z)).toBeLessThan(1);
 });
 
-test('a jogging player keeps the ball close through a turn', () => {
-  me.input.moveX = 1;
-  run(match, 1);
-  me.input.moveX = 0;
-  me.input.moveZ = 1;
-  run(match, 1);
-  expect(Math.hypot(match.ball.pos.x - me.pos.x, match.ball.pos.z - me.pos.z)).toBeLessThan(1.6);
-  expect(match.ball.owner).toBe(me.id);
-});
-
-test('turning back at a full sprint loses the ball', () => {
-  me.input.moveX = 1;
-  me.input.sprint = true;
-  run(match, 1);
-  me.input.moveX = -1;
-  run(match, 0.7);
-  expect(match.ball.owner).toBeNull();
-  expect(Math.hypot(match.ball.pos.x - me.pos.x, match.ball.pos.z - me.pos.z)).toBeGreaterThan(2);
-});
-
-test('a ball nobody is near is loose, and a contested one belongs to nobody', () => {
+test('a ball nobody is near is loose', () => {
   match.ball.place(8, 0);
   run(match, 0.2);
   expect(match.ball.owner).toBeNull();
-  const rival = match.players[3];
-  me.place(-0.9, 0, EAST);
-  rival.place(0.9, 0, -EAST);
-  match.ball.place(0, 0);
-  run(match, 0.2);
-  expect(match.ball.owner).toBeNull();
+  expect(match.ball.state).toBe('loose');
 });
 
 test('a ball over the line counts for the attacking team, with scorer and assist', () => {

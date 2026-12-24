@@ -91,7 +91,7 @@ export class Match {
       if (frozen) p.input = { ...idleInput(), yaw: p.input.yaw, pitch: p.input.pitch };
       p.control(DT, this.events);
     }
-    updatePossession(ball, players, DT);
+    updatePossession(ball, players, DT, this.events);
     for (const p of players) updateKicking(p, players, ball, DT, this.events);
     ball.applyDrag(DT);
     this.world.step();

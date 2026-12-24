@@ -26,6 +26,7 @@ class PlayerView {
     grounded: true,
     diving: false,
     charge: 0,
+    dribble: null,
     lookAt: new THREE.Vector3(),
   };
   private readonly from = new THREE.Vector3();
@@ -82,7 +83,8 @@ class PlayerView {
     }
   }
 
-  update(alpha: number, dt: number, lookAt: THREE.Vector3, effects: Effects) {
+  /** `stride` is the ball's rhythm while this player is dribbling it, otherwise null. */
+  update(alpha: number, dt: number, lookAt: THREE.Vector3, stride: number | null, effects: Effects) {
     const p = this.player;
     const m = this.motion;
     m.pos.lerpVectors(this.from, this.to, alpha);
@@ -91,6 +93,7 @@ class PlayerView {
     m.grounded = p.grounded;
     m.diving = p.state === 'diving';
     m.charge = p.charge / KICK.chargeTime;
+    m.dribble = stride;
     m.lookAt.lerp(lookAt, Math.min(1, dt * 10));
 
     this.sinceSwitch += dt;
@@ -174,9 +177,10 @@ export class MatchView {
   /** Call once per drawn frame. `alpha` is how far we are between the last two ticks. */
   update(alpha: number, dt: number, camera: THREE.Vector3, aim: number) {
     this.camera.copy(camera);
-    const kicker = this.match.ball.lastKick?.player;
+    const { owner, stride, lastKick } = this.match.ball;
+    const kicker = lastKick?.player;
     this.ball.update(alpha, camera, kicker === undefined ? null : this.match.players[kicker].team);
-    for (const p of this.players) p.update(alpha, dt, this.ball.pos, this.effects);
+    for (const p of this.players) p.update(alpha, dt, this.ball.pos, p.player.id === owner ? stride : null, this.effects);
     if (this.me) this.marker.update(this.me.motion.pos, this.ball.pos, aim, this.me.player.charge, dt);
     this.effects.update(dt);
   }

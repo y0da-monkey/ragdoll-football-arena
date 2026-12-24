@@ -1,4 +1,4 @@
-import { BALL, PLAYER, RAGDOLL, TACKLE } from '../tuning.ts';
+import { BALL, DRIBBLE, PLAYER, RAGDOLL, TACKLE } from '../tuning.ts';
 import type { Ball } from './Ball.ts';
 import { yawToDir } from './math.ts';
 import type { Player } from './Player.ts';
@@ -9,7 +9,11 @@ import type { GameEvent } from './types.ts';
  * works out what a dive does to the ball, and leaves it to the server to say who falls.
  */
 export function updateContacts(players: Player[], ball: Ball, events: GameEvent[], predicted: boolean) {
-  for (const p of players) if (p.state === 'diving') tackle(p, predicted ? [] : players, ball, events);
+  for (const p of players) {
+    if (p.state !== 'diving') continue;
+    tackleBall(p, players, ball, events);
+    if (!predicted) tackleMan(p, players, events);
+  }
   if (predicted) return;
   for (let i = 0; i < players.length; i++) {
     for (let k = i + 1; k < players.length; k++) collide(players[i], players[k], events);
@@ -22,26 +26,32 @@ export function updateContacts(players: Player[], ball: Ball, events: GameEvent[
   }
 }
 
-function tackle(diver: Player, players: Player[], ball: Ball, events: GameEvent[]) {
+/** The part of a diving player that does the tackling: just ahead of the chest. */
+function front(diver: Player) {
   const dir = yawToDir(diver.yaw);
-  const frontX = diver.pos.x + dir.x * 0.45;
-  const frontZ = diver.pos.z + dir.z * 0.45;
+  return { dir, x: diver.pos.x + dir.x * 0.45, z: diver.pos.z + dir.z * 0.45 };
+}
 
-  if (!diver.dive.ball && ball.pos.y < 1.6 && Math.hypot(ball.pos.x - frontX, ball.pos.z - frontZ) < TACKLE.ballReach) {
-    diver.dive.ball = true;
-    // Mostly forwards, but also away from the diver, so the angle of the tackle matters.
-    const side = (ball.pos.x - diver.pos.x) * -dir.z + (ball.pos.z - diver.pos.z) * dir.x;
-    ball.launch({ x: dir.x * 12 - dir.z * side * 5, y: 2.5, z: dir.z * 12 + dir.x * side * 5 }, 0.6);
-    ball.owner = null;
-    ball.touchedBy(diver.id);
-    ball.lastKick = { player: diver.id, kind: 'poke', target: null, age: 0 };
-    events.push({ type: 'kick', player: diver.id, kind: 'poke', power: 0.4, target: null, ...ball.pos });
-  }
+function tackleBall(diver: Player, players: Player[], ball: Ball, events: GameEvent[]) {
+  const { dir, x, z } = front(diver);
+  if (diver.dive.ball || ball.pos.y > 1.6 || Math.hypot(ball.pos.x - x, ball.pos.z - z) > TACKLE.ballReach) return;
+  diver.dive.ball = true;
+  if (ball.owner !== null) players[ball.owner].kickCooldown = DRIBBLE.robbed;
+  // Mostly forwards, but also away from the diver, so the angle of the tackle matters.
+  const side = (ball.pos.x - diver.pos.x) * -dir.z + (ball.pos.z - diver.pos.z) * dir.x;
+  ball.launch({ x: dir.x * 12 - dir.z * side * 5, y: 2.5, z: dir.z * 12 + dir.x * side * 5 }, 0.6);
+  ball.owner = null;
+  ball.touchedBy(diver.id);
+  ball.lastKick = { player: diver.id, kind: 'poke', target: null, age: 0 };
+  events.push({ type: 'kick', player: diver.id, kind: 'poke', power: 0.4, target: null, ...ball.pos });
+}
 
+function tackleMan(diver: Player, players: Player[], events: GameEvent[]) {
+  const { dir, x, z } = front(diver);
   for (const victim of players) {
     if (victim.team === diver.team || !victim.vulnerable) continue;
     if (Math.abs(victim.pos.y - diver.pos.y) > 1.2) continue;
-    if (Math.hypot(victim.pos.x - frontX, victim.pos.z - frontZ) > TACKLE.reach) continue;
+    if (Math.hypot(victim.pos.x - x, victim.pos.z - z) > TACKLE.reach) continue;
     diver.dive.hit = true;
     const push = { x: dir.x * TACKLE.shove, y: TACKLE.victimLift, z: dir.z * TACKLE.shove };
     victim.knockDown(push, 'tackle', diver.id, events);
@@ -78,6 +88,7 @@ function collide(a: Player, b: Player, events: GameEvent[]) {
 }
 
 function hitByBall(p: Player, ball: Ball, events: GameEvent[]) {
+  if (ball.owner === p.id) return; // they are just bringing a hard pass under control
   if (ball.lastKick?.player === p.id && ball.lastKick.age < 0.6) return;
   const v = ball.approach;
   const relative = Math.hypot(v.x - p.approach.x, v.y - p.approach.y, v.z - p.approach.z);

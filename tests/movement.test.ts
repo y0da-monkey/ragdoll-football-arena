@@ -14,6 +14,7 @@ beforeEach(() => {
   match.startPlay();
   me = match.players[0];
   me.place(0, 0, 0);
+  match.ball.place(0, -11); // out of the way: carrying it is slower
 });
 
 test('a player reaches jogging speed almost immediately', () => {

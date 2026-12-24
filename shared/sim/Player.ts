@@ -1,4 +1,4 @@
-import { KICK, PLAYER, RAGDOLL, TACKLE } from '../tuning.ts';
+import { DRIBBLE, KICK, PLAYER, RAGDOLL, TACKLE } from '../tuning.ts';
 import { keepInside } from './arenaShape.ts';
 import { dirToYaw, turnTowards, yawToDir, type Quat } from './math.ts';
 import { GROUPS, RAPIER } from './physics.ts';
@@ -63,6 +63,9 @@ export class Player {
   passHeld = false;
   /** A kick that was asked for but is still waiting for the ball to come within reach. */
   wantedKick: { kind: KickKind; power: number; timeLeft: number } | null = null;
+
+  /** Dribbling the ball at the moment. */
+  hasBall = false;
 
   tackleCooldown = 0;
   /** What the current dive has connected with. */
@@ -306,7 +309,8 @@ export class Player {
     const length = Math.hypot(input.moveX, input.moveZ);
     const scale = length > 1 ? 1 / length : 1;
     const aiming = this.charge > 0.12;
-    let topSpeed = aiming ? PLAYER.jogSpeed * KICK.chargeSlowdown : input.sprint ? PLAYER.sprintSpeed : PLAYER.jogSpeed;
+    const sprintSpeed = this.hasBall ? DRIBBLE.sprintSpeed : PLAYER.sprintSpeed;
+    let topSpeed = aiming ? PLAYER.jogSpeed * KICK.chargeSlowdown : input.sprint ? sprintSpeed : PLAYER.jogSpeed;
     if (this.state === 'recovering') topSpeed *= RAGDOLL.recoverSpeedFactor;
     const wantX = input.moveX * topSpeed * scale;
     const wantZ = input.moveZ * topSpeed * scale;

@@ -18,6 +18,8 @@ export function playMatchSound(e: GameEvent, sound: Sound, view: MatchView, came
   switch (e.type) {
     case 'kick':
       return sound.kick(e.kind === 'pass' ? 0.25 : e.power, ...place(e.x, e.z));
+    case 'touch':
+      return sound.touch(e.speed, ...place(e.x, e.z));
     case 'swing':
       return sound.swing(...of(e.player));
     case 'bounce':
