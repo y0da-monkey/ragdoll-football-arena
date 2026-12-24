@@ -17,6 +17,8 @@ const players = Number(process.argv[2] ?? 200);
 const seconds = Number(process.argv[3] ?? 30);
 /** People per room: 6 is a busy public server, 1 is the worst case (everyone alone with five AI players). */
 const perRoom = Number(process.argv[4] ?? 6);
+/** Milliseconds between one player arriving and the next. */
+const rush = Number(process.argv[5] ?? 50);
 const port = 8199;
 const url = process.env.SERVER ?? `ws://localhost:${port}`;
 
@@ -51,7 +53,9 @@ function wander(t: number, id: number): PlayerInput {
 
 const codes: string[] = [];
 async function join(id: number) {
-  const socket = new WebSocket(url, { origin: 'https://y0da-monkey.github.io' }); // servers only let the game's own website in
+  const room = Math.floor(id / perRoom);
+  if (perRoom !== 6 && id % perRoom) while (!codes[room]) await sleep(20);
+  const socket = new WebSocket(`${url}/?room=${codes[room] ?? ''}`, { origin: 'https://y0da-monkey.github.io' }); // servers only let the game's own website in
   let last = 0;
   let pingSent = 0;
   let seated = false;
@@ -82,8 +86,6 @@ async function join(id: number) {
   if (perRoom === 6) send({ t: 'quick' });
   else if (id % perRoom === 0) send({ t: 'create' });
   else {
-    const room = Math.floor(id / perRoom);
-    while (!codes[room]) await sleep(20);
     send({ t: 'join', code: codes[room] });
     send({ t: 'ready', ready: true });
   }
@@ -104,16 +106,23 @@ async function join(id: number) {
   }, 2000);
 }
 
-/** Processor seconds used so far by the server process. */
-const cpuSeconds = () => {
-  const fields = readFileSync(`/proc/${server!.pid}/stat`, 'utf8').split(') ')[1].split(' ');
-  return (Number(fields[11]) + Number(fields[12])) / 100;
+/** Adds something up over the server process and its helpers. */
+const total = (of: (pid: string) => number) => {
+  const helpers = readFileSync(`/proc/${server!.pid}/task/${server!.pid}/children`, 'utf8').split(' ').filter(Boolean);
+  return [String(server!.pid), ...helpers].reduce((sum, pid) => sum + of(pid), 0);
 };
+/** Processor seconds used so far. */
+const cpuSeconds = () =>
+  total((pid) => {
+    const fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ');
+    return (Number(fields[11]) + Number(fields[12])) / 100;
+  });
+const megabytes = () => total((pid) => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))![1]) / 1024);
 
 console.log(`Connecting ${players} players, ${perRoom} per room...`);
 for (let id = 0; id < players; id++) {
   void join(id);
-  await sleep(12);
+  await sleep(rush);
 }
 await sleep(6000);
 
@@ -128,8 +137,7 @@ const status = await (await fetch(`${url.replace(/^ws/, 'http')}/status`)).json(
 
 console.log(`server says      ${JSON.stringify(status)}`);
 if (server) {
-  const memory = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${server.pid}/status`, 'utf8'))![1]) / 1024;
-  console.log(`processor        ${(used * 100).toFixed(0)}% of one core, memory ${memory.toFixed(0)} MB`);
+  console.log(`processor        ${(used * 100).toFixed(0)}% of one core, memory ${megabytes().toFixed(0)} MB`);
 }
 console.log(`snapshots        ${(packets / elapsed / players).toFixed(1)} per player per second (20 expected)`);
 console.log(`time between     median ${percentile(gaps, 0.5).toFixed(0)} ms, 99% under ${percentile(gaps, 0.99).toFixed(0)} ms, worst ${percentile(gaps, 1 - 1 / gaps.length).toFixed(0)} ms`);

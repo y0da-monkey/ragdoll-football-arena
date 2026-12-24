@@ -4,7 +4,7 @@ import { PROTOCOL, type ClientMessage, type RoomView, type ServerMessage } from 
 import { encodeInputs } from '../shared/net/inputs.ts';
 import { decodeSnapshot, type Snapshot } from '../shared/net/snapshot.ts';
 import { idleInput } from '../shared/sim/types.ts';
-import { startServer, type RunningServer } from '../server/server.ts';
+import { startServer, type RunningServer, type Status } from '../server/server.ts';
 
 let server: RunningServer;
 let clients: TestClient[];
@@ -67,8 +67,8 @@ class TestClient {
     this.until(what, () => this.messages.some((m) => m.t === 'room') && condition(this.room), ms);
 }
 
-async function connect(name: string, token?: string) {
-  const client = new TestClient(new WebSocket(`ws://localhost:${server.port}`));
+async function connect(name: string, token?: string, query = '') {
+  const client = new TestClient(new WebSocket(`ws://localhost:${server.port}/${query}`));
   clients.push(client);
   await new Promise((resolve) => client.socket.once('open', resolve));
   client.send({ t: 'hello', v: PROTOCOL, name, look: 0, token });
@@ -314,3 +314,42 @@ test('an outdated client is told to reload', async () => {
   old.send({ t: 'hello', v: PROTOCOL - 1, name: 'Old', look: 0 });
   await old.until('told off', () => errorOf(old) === 'version');
 });
+
+test('a busy server opens new rooms in a helper process, and everybody still finds each other', async () => {
+  await server.close();
+  // "Busy" from the start, so that everything new goes to the helper.
+  server = await startServer({ port: 0, queueSeconds: 1, helpers: { max: 1, from: 0, entry: 'server/index.ts', execArgv: ['--import', 'tsx'] } });
+  const status = async () => (await fetch(`http://localhost:${server.port}/status`)).json() as Promise<Status>;
+  while ((await status()).load.length < 2) await new Promise((r) => setTimeout(r, 100));
+
+  const host = await connect('Ada');
+  host.send({ t: 'create' });
+  await host.roomIs('open', (r) => r.state === 'lobby');
+  expect(server.lobby.rooms.size).toBe(0); // it is not in this process
+  const { code } = host.room;
+
+  // A friend with the code is sent to the same process.
+  const friend = await connect('Ben', undefined, `?room=${code}`);
+  friend.send({ t: 'join', code });
+  await friend.roomIs('joined', (r) => r.code === code);
+  await host.roomIs('sees Ben', (r) => r.seats.some((s) => s?.name === 'Ben'));
+  friend.send({ t: 'ready', ready: true });
+  await host.roomIs('ready', (r) => r.seats[friend.room.you]?.ready === true);
+  host.send({ t: 'start' });
+  await friend.until('news from the match', () => friend.snapshots.length > 5);
+
+  // So is somebody who lost the connection.
+  const { you } = friend.room;
+  friend.socket.terminate();
+  const back = await connect('Ben', friend.token, `?room=${friend.token.split('.')[0]}`);
+  await back.roomIs('the same seat', (r) => r.code === code && r.you === you);
+
+  // Strangers who press Play meet there as well.
+  const [a, b] = [await connect('Cleo'), await connect('Dev')];
+  a.send({ t: 'quick' });
+  await a.roomIs('queueing', (r) => r.isPublic);
+  b.send({ t: 'quick' });
+  await b.roomIs('in the same queue', (r) => r.code === a.room.code);
+  await new Promise((r) => setTimeout(r, 1200));
+  expect(await status()).toMatchObject({ players: 4, rooms: 2 });
+}, 20_000);

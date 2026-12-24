@@ -1,15 +1,19 @@
-import { startServer } from './server.ts';
+import { startHelper, startServer } from './server.ts';
 
 const list = (value = '') => value.split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
 const number = (value: string | undefined, fallback: number) => Number(value) || fallback;
 
-const server = await startServer({
-  port: number(process.env.PORT, 8080),
-  allowedOrigins: list(process.env.ALLOWED_ORIGINS),
-  maxPlayers: number(process.env.MAX_PLAYERS, 300),
-  maxPerAddress: number(process.env.MAX_PER_ADDRESS, 60),
-});
-console.log(`Ragdoll Football Arena server on port ${server.port}`);
+const { HELPER } = process.env; // set when a busy server starts this program a second time
+const server = HELPER
+  ? await startHelper(JSON.parse(HELPER))
+  : await startServer({
+      port: number(process.env.PORT, 8080),
+      allowedOrigins: list(process.env.ALLOWED_ORIGINS),
+      maxPlayers: number(process.env.MAX_PLAYERS, 300),
+      maxPerAddress: number(process.env.MAX_PER_ADDRESS, 60),
+      helpers: { max: number(process.env.PROCESSES, 2) - 1 },
+    });
+if ('port' in server) console.log(`Ragdoll Football Arena server on port ${server.port}`);
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {

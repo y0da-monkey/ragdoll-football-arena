@@ -3,10 +3,6 @@ name: Check the live game
 # Plays the published game on the real server. Start it from the Actions tab before showing the game to people.
 on:
   workflow_dispatch:
-    inputs:
-      players:
-        description: Simulated players for the load test (at most 60 from one address)
-        default: '50'
   push:
     branches: [main]
     paths: ['.github/workflows/live-check.yml', 'tests/browser/live.ts']
@@ -14,13 +10,14 @@ on:
 permissions:
   contents: read
 
+env:
+  SERVER: wss://ragdoll-football-server-production.up.railway.app
+
 jobs:
   play:
+    name: Two browsers press Play
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      SERVER: wss://ragdoll-football-server-production.up.railway.app
-      PLAYERS: ${{ inputs.players || '50' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,9 +26,28 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Two browsers press Play
-        run: npx tsx tests/browser/live.ts
-      - name: Load test, in private rooms of five so that it does not bother anybody
+      - run: npx tsx tests/browser/live.ts
+
+  load:
+    name: 200 players (group ${{ matrix.group }})
+    needs: play
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Four machines with 50 players each, because the server allows 60 from one address.
+        group: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Wait for the other groups, so that all start together
+        run: sleep $((120 - $(date +%s) % 120))
+      - name: Play for 40 seconds, in private rooms so that it does not bother anybody
         run: |
-          npx tsx tools/loadtest.ts "$PLAYERS" 40 5 | tee result.txt
+          npx tsx tools/loadtest.ts 50 40 5 600 | tee result.txt
           echo "::notice title=Load test::$(grep -vE '^$|Connecting' result.txt | tr -s ' ' | paste -sd ';')"

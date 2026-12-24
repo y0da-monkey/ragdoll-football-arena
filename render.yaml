@@ -12,6 +12,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # The free plan has a tenth of a processor core, so a second process would not help.
+      - key: PROCESSES
+        value: "1"
       # Only this website may connect. Change it if the game moves to another address.
       - key: ALLOWED_ORIGINS
         value: https://y0da-monkey.github.io

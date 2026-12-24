@@ -53,6 +53,8 @@ export class NetClient {
 
   private socket: WebSocket | null = null;
   private token = readToken();
+  /** Code of the room we want to get into, if we have one. */
+  private wanted = '';
   private lastHeard = 0;
   private watchTimer = 0;
   private pingSent = 0;
@@ -63,12 +65,12 @@ export class NetClient {
   }
 
   /**
-   * Connect, then run `then` (for example "create a room"). Safe to call when already connected.
-   * `resumed` tells whether we got our old seat back, in which case the room will follow by itself.
+   * Connect, then run `then` (for example "create a room"). `resumed` tells whether we got our old seat
+   * back, in which case the room will follow by itself. `code` is the room that we are going to join.
    */
-  open(then: (resumed: boolean) => void) {
+  open(then: (resumed: boolean) => void, code = '') {
+    this.wanted = code;
     if (!SERVER_URL) this.onProblem('unavailable');
-    else if (this.connected) then(false);
     else this.dial(then);
   }
 
@@ -90,7 +92,9 @@ export class NetClient {
 
   private dial(ready: (resumed: boolean) => void) {
     this.hangUp();
-    const socket = (this.socket = new WebSocket(SERVER_URL));
+    // A busy server runs in several processes. The code gets us into the one with our room in it.
+    const code = this.wanted || this.token.split('.')[0];
+    const socket = (this.socket = new WebSocket(code ? `${SERVER_URL}/?room=${encodeURIComponent(code)}` : SERVER_URL));
     const patience = this.room ? SILENCE_MS : FIRST_DIAL_MS;
     const dialled = performance.now();
     socket.binaryType = 'arraybuffer';

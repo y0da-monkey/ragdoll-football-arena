@@ -1,10 +1,11 @@
 import { createServer, type IncomingMessage } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import type { ServerMessage } from '../shared/net/messages.ts';
 import { loadPhysics } from '../shared/sim/physics.ts';
 import { Client } from './Client.ts';
+import { Helpers, type HelperJob, type HelperOptions } from './helpers.ts';
 import { Lobby } from './Lobby.ts';
 import { STEP_MS } from './Room.ts';
 
@@ -22,32 +23,35 @@ export interface ServerOptions {
   resultSeconds?: number;
   /** How long the first person in the queue for a public match waits for others. */
   queueSeconds?: number;
+  /** More processes for when this one gets busy. */
+  helpers?: HelperOptions;
+}
+
+export interface Status {
+  players: number;
+  rooms: number;
+  /** For each process, how much of a processor core it uses, from 0 to 1. */
+  load: number[];
 }
 
 export interface RunningServer {
   port: number;
   lobby: Lobby;
-  status(): { players: number; rooms: number; maxPlayers: number; load: number };
+  status(): Status;
   close(): Promise<void>;
 }
 
 const HEARTBEAT_MS = 10_000;
 /** Above this share of one processor core, no new rooms are opened: better a polite "full" than a slideshow for all. */
 const BUSY_LOAD = 0.85;
+/** A helper process with nobody in it for this long goes home. */
+const HELPER_IDLE_SECONDS = 600;
 
 /** Start the multiplayer server: a tiny web page for health checks, WebSockets for playing, and the game loop. */
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const { allowedOrigins = [], maxPlayers = 300, maxPerAddress = 60, reconnectSeconds = 45, resultSeconds = 14, queueSeconds = 12 } = options;
-  await loadPhysics();
-
-  const started = performance.now();
-  const now = () => (performance.now() - started) / 1000;
-  let load = 0;
-  const lobby = new Lobby(() => load < BUSY_LOAD, { reconnectSeconds, resultSeconds, queueSeconds });
-  const clients = new Set<Client>();
-  const perAddress = new Map<string, number>();
-
-  const status = () => ({ players: lobby.players, rooms: lobby.rooms.size, maxPlayers, load: Math.round(load * 100) / 100 });
+  const helpers = options.helpers?.max ? new Helpers(options.helpers, options) : null;
+  const game = await runGame(options, (status) => helpers?.update(status), 0, 1 + (options.helpers?.max ?? 0));
+  const status = () => helpers?.status ?? game.status();
 
   const http = createServer((request, response) => {
     // The game's menu shows how many people are playing, from another website, hence the open CORS header.
@@ -57,9 +61,55 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     else if (request.url === '/' || request.url === '/health') response.end('Ragdoll Football Arena server is running.\n');
     else response.writeHead(404).end();
   });
+  http.on('upgrade', (request, socket) => {
+    if (!helpers?.handOver(request, socket as Socket)) game.accept(request, socket as Socket);
+  });
+
+  await new Promise<void>((resolve) => http.listen(options.port, resolve));
+  return {
+    port: (http.address() as AddressInfo).port,
+    lobby: game.lobby,
+    status,
+    close: async () => {
+      helpers?.close();
+      game.close();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+    },
+  };
+}
+
+/** Run as a helper: no door of its own, connections are handed over by the main process. */
+export async function startHelper({ options, index, count }: HelperJob) {
+  let idle = 0;
+  const report = (status: Status) => {
+    process.send!(status);
+    idle = status.players ? 0 : idle + 1;
+    if (idle > HELPER_IDLE_SECONDS) process.exit(0);
+  };
+  const game = await runGame(options, report, index, count);
+  process.on('message', (request: IncomingMessage, socket: Socket | undefined) => {
+    if (socket) game.accept(Object.assign(request, { socket }), socket); // without one, they hung up on the way
+  });
+  process.on('disconnect', () => process.exit(0)); // the main process is gone
+  report(game.status());
+  return game;
+}
+
+/** What every process does: hold rooms, talk to the players in them, and keep their matches going. */
+async function runGame(options: ServerOptions, everySecond: (status: Status) => void, index: number, count: number) {
+  const { allowedOrigins = [], maxPlayers = 300, maxPerAddress = 60, reconnectSeconds = 45, resultSeconds = 14, queueSeconds = 12 } = options;
+  await loadPhysics();
+
+  const started = performance.now();
+  const now = () => (performance.now() - started) / 1000;
+  let load = 0;
+  const lobby = new Lobby(() => load < BUSY_LOAD, { reconnectSeconds, resultSeconds, queueSeconds }, index, count);
+  const clients = new Set<Client>();
+  const perAddress = new Map<string, number>();
+  const status = (): Status => ({ players: lobby.players, rooms: lobby.rooms.size, load: [Math.round(load * 100) / 100] });
 
   const sockets = new WebSocketServer({
-    server: http,
+    noServer: true,
     maxPayload: 1024,
     verifyClient: ({ origin, req }: { origin: string; req: IncomingMessage }, done: (ok: boolean, code?: number) => void) => {
       if (allowedOrigins.length && !allowedOrigins.includes(origin)) return done(false, 403);
@@ -97,29 +147,31 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   loop();
 
   let measured = performance.eventLoopUtilization();
-  const everySecond = setInterval(() => {
+  const second = setInterval(() => {
     for (const client of clients) client.refillBudget();
     // How much of the last second this process was busy, averaged a little.
     load += (performance.eventLoopUtilization(measured).utilization - load) * 0.3;
     measured = performance.eventLoopUtilization();
+    everySecond(status());
   }, 1000);
   const heartbeat = setInterval(() => {
     for (const socket of sockets.clients) socket.ping();
     for (const client of clients) client.checkPulse();
   }, HEARTBEAT_MS);
 
-  await new Promise<void>((resolve) => http.listen(options.port, resolve));
   return {
-    port: (http.address() as AddressInfo).port,
     lobby,
     status,
-    close: async () => {
+    /** Finish the WebSocket handshake for a new connection. */
+    accept(request: IncomingMessage, socket: Socket) {
+      sockets.handleUpgrade(request, socket, Buffer.alloc(0), (ws) => sockets.emit('connection', ws, request));
+    },
+    close() {
       clearTimeout(timer);
-      clearInterval(everySecond);
+      clearInterval(second);
       clearInterval(heartbeat);
       for (const client of clients) client.send({ t: 'error', code: 'closing' });
       for (const socket of sockets.clients) socket.close(1001, 'Server restarting');
-      await new Promise<void>((resolve) => http.close(() => resolve()));
     },
   };
 }

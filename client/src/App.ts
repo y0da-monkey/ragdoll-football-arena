@@ -143,7 +143,7 @@ export class App {
   }
 
   private askForCode(code?: string) {
-    const join = (typed: string) => this.withName(() => this.goOnline('Joining the room', () => this.net.send({ t: 'join', code: typed })));
+    const join = (typed: string) => this.withName(() => this.goOnline('Joining the room', () => this.net.send({ t: 'join', code: typed }), typed));
     this.showHome(joinScreen(this.actions.back, join, code));
   }
 
@@ -153,16 +153,16 @@ export class App {
     else this.showHome(nameScreen(this.actions.back, then));
   }
 
-  private goOnline(title: string, then: () => void, instead?: () => void) {
+  private goOnline(title: string, then: () => void, code = '', instead?: () => void) {
     this.showHome(waitScreen(title, 'Connecting to the server. The first time can take up to a minute.', this.hangUp, instead), this.hangUp);
-    this.net.open(then);
+    this.net.open(then, code);
   }
 
   /** The big Play button: queue for a public match. */
   private findPlayers() {
     if (!hasServer) return this.startOffline();
     this.searching = true;
-    this.goOnline('Finding players', () => this.net.send({ t: 'quick' }), () => {
+    this.goOnline('Finding players', () => this.net.send({ t: 'quick' }), '', () => {
       this.net.close();
       this.startOffline();
     });

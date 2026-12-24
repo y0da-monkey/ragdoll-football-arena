@@ -8,12 +8,23 @@ export interface Place {
   member: Member;
 }
 
-/** All rooms on this server, and the way into them. */
+/** The process that has the room with this code, out of `count` (see helpers.ts). */
+export const homeOf = (code: string, count: number) => Math.max(0, LETTERS.indexOf(code[0]?.toUpperCase())) % count;
+
+/** All rooms in this process, and the way into them. */
 export class Lobby {
   readonly rooms = new Map<string, Room>();
 
-  /** `hasCapacity` says whether this server can run another match without slowing down the others. */
-  constructor(private readonly hasCapacity: () => boolean, private readonly times: RoomTimes) {}
+  /**
+   * `hasCapacity` says whether another match fits in without slowing down the others. `index` and `count`
+   * say which process this is, so that it only hands out codes that lead back to it.
+   */
+  constructor(
+    private readonly hasCapacity: () => boolean,
+    private readonly times: RoomTimes,
+    private readonly index = 0,
+    private readonly count = 1,
+  ) {}
 
   /** Open a new room, or return null when the server is too busy. */
   create(isPublic: boolean): Room | null {
@@ -21,7 +32,7 @@ export class Lobby {
     let code: string;
     do {
       code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
-    } while (this.rooms.has(code));
+    } while (this.rooms.has(code) || homeOf(code, this.count) !== this.index);
     const room = new Room(code, isPublic, this.times);
     this.rooms.set(code, room);
     return room;

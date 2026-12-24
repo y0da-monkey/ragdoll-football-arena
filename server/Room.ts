@@ -28,6 +28,7 @@ export interface Connection {
 }
 
 export interface Member {
+  /** Proof that this seat is yours after losing the connection. Starts with the room code, to find the way back. */
   readonly token: string;
   name: string;
   look: number;
@@ -61,6 +62,8 @@ export class Room {
   /** Doll worn in each seat. Decided at kick-off so that no two are the same. */
   private looks: number[] = [];
   private tick = 0;
+  /** Things that happened since the last snapshot. */
+  private news: GameEvent[] = [];
   private resultsAt = 0;
   /** Seconds a public room has been waiting for people. */
   private queued = 0;
@@ -87,7 +90,7 @@ export class Room {
     const taken = this.members.map((m) => m.look);
     const doll = taken.includes(look) ? DOLL_NAMES.findIndex((_, i) => !taken.includes(i)) : look;
     const member: Member = {
-      token: randomUUID(), name: name ?? DOLL_NAMES[doll], look: doll, seat, ready: false, connection,
+      token: `${this.code}.${randomUUID()}`, name: name ?? DOLL_NAMES[doll], look: doll, seat, ready: false, connection,
       lostAt: 0, queue: [], ack: 0, silentTicks: 0,
     };
     this.members.push(member);
@@ -221,9 +224,13 @@ export class Room {
   }
 
   private report(match: Match) {
-    const events = match.events.filter((e) => !LOCAL_EVENTS.has(e.type));
-    if (events.length) this.broadcast({ t: 'events', events });
-    if (this.tick % SNAPSHOT_EVERY) return;
+    this.news.push(...match.events.filter((e) => !LOCAL_EVENTS.has(e.type)));
+    const due = this.tick % SNAPSHOT_EVERY === 0;
+    if (this.news.length && (due || match.phase === 'ended')) {
+      this.broadcast({ t: 'events', events: this.news });
+      this.news = [];
+    }
+    if (!due) return;
     const bytes = encodeSnapshot(takeSnapshot(match, this.tick));
     for (const m of this.members) {
       if (!m.connection) continue;
