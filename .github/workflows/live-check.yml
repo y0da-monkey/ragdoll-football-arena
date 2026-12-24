@@ -1,0 +1,37 @@
+name: Check the live game
+
+# Plays the published game on the real server. Start it from the Actions tab before showing the game to people.
+on:
+  workflow_dispatch:
+    inputs:
+      players:
+        description: Simulated players for the load test (at most 60 from one address)
+        default: '50'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/live-check.yml', 'tests/browser/live.ts']
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SERVER: wss://ragdoll-football-server-production.up.railway.app
+      PLAYERS: ${{ inputs.players || '50' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Two browsers press Play
+        run: npx tsx tests/browser/live.ts
+      - name: Load test, in private rooms of five so that it does not bother anybody
+        run: |
+          npx tsx tools/loadtest.ts "$PLAYERS" 40 5 | tee result.txt
+          echo "::notice title=Load test::$(grep -vE '^$|Connecting' result.txt | tr -s ' ' | paste -sd ';')"
