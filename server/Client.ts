@@ -80,13 +80,8 @@ export class Client implements Connection {
         const found = this.lobby.find(String(m.code ?? ''));
         return this.enter(found ?? null, 'notfound');
       }
-      case 'quick': {
-        const running = this.lobby.findPublic();
-        const target = running ?? this.lobby.create(true);
-        this.enter(target, 'busy');
-        if (target && !running) target.kickOff();
-        return;
-      }
+      case 'quick':
+        return this.enter(this.lobby.findPublic() ?? this.lobby.create(true), 'busy');
       case 'leave':
         return this.exit();
     }

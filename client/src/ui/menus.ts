@@ -3,13 +3,15 @@ import type { PlayerStats, Team } from '../../../shared/sim/types.ts';
 import { DOLL_NAMES } from '../../../shared/dolls.ts';
 import { TEAMS } from '../render/palette.ts';
 import type { Quality } from '../render/stage.ts';
-import { change, settings, type Settings } from '../settings.ts';
+import { MAX_NAME } from '../../../shared/net/messages.ts';
+import { change, guestName, settings, type Settings } from '../settings.ts';
 import { buttonIcon, h, stitched } from './dom.ts';
 
 /** What the menus can ask the game to do. */
 export interface MenuActions {
+  /** Find other people to play with. */
   play(): void;
-  playOnline(): void;
+  playAgainstAI(): void;
   createRoom(): void;
   joinRoom(): void;
   back(): void;
@@ -82,7 +84,6 @@ export function homeScreen(actions: MenuActions, status: HTMLElement) {
       { class: 'tape' },
       patch('Play', actions.play, 'big sunny', { 'data-first': '' }),
       patch('Play against AI', () => actions.open(aiScreen(actions)), ''),
-      patch('Play online', actions.playOnline, ''),
       patch('Create private room', actions.createRoom, ''),
       patch('Join room', actions.joinRoom, ''),
       h(
@@ -112,7 +113,7 @@ function aiScreen(actions: MenuActions) {
     choice('Match length', [[2, '2 min'], [3, '3 min'], [5, '5 min']], settings.minutes, (minutes) => change({ minutes })),
     choice<Team>('Your team', [[0, TEAMS[0].name], [1, TEAMS[1].name]], settings.team, (team) => change({ team })),
     h('p', { class: 'note' }, 'You play with two AI teammates against three AI opponents. Works without an internet connection.'),
-    h('footer', {}, patch('Start match', actions.play, 'sunny', { 'data-first': '' })),
+    h('footer', {}, patch('Start match', actions.playAgainstAI, 'sunny', { 'data-first': '' })),
   );
 }
 
@@ -120,6 +121,12 @@ export function settingsScreen(actions: Pick<MenuActions, 'back'>) {
   return sheet(
     'Settings',
     actions.back,
+    h(
+      'label',
+      { class: 'field' },
+      h('span', {}, 'Your name'),
+      h('input', { type: 'text', maxLength: MAX_NAME, value: settings.name, placeholder: guestName, autocomplete: 'off', oninput: (e: Event) => change({ name: (e.target as HTMLInputElement).value.trim() }) }),
+    ),
     slider('Mouse speed', 'sensitivity', 0.2, 3),
     toggle('Invert up and down', 'invertY'),
     slider('Volume', 'volume', 0, 1),

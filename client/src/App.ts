@@ -1,3 +1,4 @@
+import type { Difficulty } from '../../shared/ai/skills.ts';
 import type { RoomView } from '../../shared/net/messages.ts';
 import { change, onSettingsChange, settings } from './settings.ts';
 import { Sound } from './audio/Sound.ts';
@@ -9,11 +10,11 @@ import { Input } from './input/Input.ts';
 import { isTouchDevice, TouchControls } from './input/Touch.ts';
 import { LOOKS } from './render/looks.ts';
 import type { Quality } from './render/stage.ts';
-import { describeServer, NetClient, type NetProblem } from './net/NetClient.ts';
+import { describeServer, hasServer, NetClient, type NetProblem } from './net/NetClient.ts';
 import { OnlineSession } from './net/OnlineSession.ts';
 import { h } from './ui/dom.ts';
 import { homeScreen, pauseScreen, resultScreen, type MenuActions } from './ui/menus.ts';
-import { joinScreen, LobbyScreen, nameScreen, problemScreen, waitScreen } from './ui/onlineMenus.ts';
+import { joinScreen, LobbyScreen, nameScreen, problemScreen, QueueScreen, waitScreen } from './ui/onlineMenus.ts';
 import { Screens } from './ui/Screens.ts';
 
 const LEVELS: Quality[] = ['low', 'medium', 'high'];
@@ -31,7 +32,9 @@ export class App {
   private readonly menuStage: MenuStage;
   private readonly touch: TouchControls;
   private readonly net = new NetClient();
-  private lobby: LobbyScreen | null = null;
+  private lobby: LobbyScreen | QueueScreen | null = null;
+  /** Looking for a public match. If that does not work out, the player gets one against AI instead of an error. */
+  private searching = false;
   /** Under the online results: who is up for another match. */
   private readonly rematchNote = h('p', { class: 'note centred' });
   private inMenu = true;
@@ -101,6 +104,7 @@ export class App {
 
   /** Show a match that somebody at this screen takes part in. */
   startMatch(session: Session) {
+    this.searching = false;
     this.switchTo(session);
     this.inMenu = false;
     this.menuStage.hide();
@@ -112,9 +116,9 @@ export class App {
   }
 
   private readonly actions: MenuActions = {
-    play: () => this.startOffline(),
-    playOnline: () => this.goOnline('Finding a match', () => this.net.send({ t: 'quick' })),
-    createRoom: () => this.goOnline('Opening a room', () => this.net.send({ t: 'create' })),
+    play: () => this.findPlayers(),
+    playAgainstAI: () => this.startOffline(),
+    createRoom: () => this.withName(() => this.goOnline('Opening a room', () => this.net.send({ t: 'create' }))),
     joinRoom: () => this.askForCode(),
     back: () => this.screens.back(),
     open: (screen, onBack) => this.screens.open(screen, onBack),
@@ -139,19 +143,33 @@ export class App {
   }
 
   private askForCode(code?: string) {
-    this.showHome(joinScreen(this.actions.back, (typed) => this.goOnline('Joining the room', () => this.net.send({ t: 'join', code: typed })), code));
+    const join = (typed: string) => this.withName(() => this.goOnline('Joining the room', () => this.net.send({ t: 'join', code: typed })));
+    this.showHome(joinScreen(this.actions.back, join, code));
   }
 
-  private goOnline(title: string, then: () => void) {
-    const connect = () => {
-      this.showHome(waitScreen(title, 'Connecting to the server. The first time can take up to a minute.', this.hangUp), this.hangUp);
-      this.net.open(then);
-    };
-    if (settings.name) connect();
-    else this.showHome(nameScreen(this.actions.back, connect));
+  /** Friends want to know who is who, so ask for a name first if there is none yet. */
+  private withName(then: () => void) {
+    if (settings.name) then();
+    else this.showHome(nameScreen(this.actions.back, then));
+  }
+
+  private goOnline(title: string, then: () => void, instead?: () => void) {
+    this.showHome(waitScreen(title, 'Connecting to the server. The first time can take up to a minute.', this.hangUp, instead), this.hangUp);
+    this.net.open(then);
+  }
+
+  /** The big Play button: queue for a public match. */
+  private findPlayers() {
+    if (!hasServer) return this.startOffline();
+    this.searching = true;
+    this.goOnline('Finding players', () => this.net.send({ t: 'quick' }), () => {
+      this.net.close();
+      this.startOffline();
+    });
   }
 
   private readonly hangUp = () => {
+    this.searching = false;
     this.net.close();
     if (this.inMenu) this.showHome();
     else this.showMenu();
@@ -162,16 +180,7 @@ export class App {
     if (room.state === 'lobby') {
       if (this.lobby) return this.lobby.update(room);
       if (!this.inMenu) this.showMenu();
-      const lobby = new LobbyScreen(
-        {
-          leave: this.hangUp,
-          team: (team) => this.net.send({ t: 'team', team }),
-          ready: (ready) => this.net.send({ t: 'ready', ready }),
-          options: (minutes, difficulty) => this.net.send({ t: 'options', minutes, difficulty }),
-          start: () => this.net.send({ t: 'start' }),
-        },
-        room,
-      );
+      const lobby = room.isPublic ? new QueueScreen(this.hangUp, () => this.net.send({ t: 'start' }), room) : this.privateLobby(room);
       this.showHome(lobby.node, this.hangUp);
       this.lobby = lobby;
       return;
@@ -184,8 +193,25 @@ export class App {
     this.rematchNote.textContent = room.isPublic ? 'The next match starts in a few seconds.' : `${keen} of ${people.length} want a rematch.`;
   }
 
+  private privateLobby(room: RoomView) {
+    const actions = {
+      leave: this.hangUp,
+      team: (team: 0 | 1) => this.net.send({ t: 'team', team }),
+      ready: (ready: boolean) => this.net.send({ t: 'ready', ready }),
+      options: (minutes: number, difficulty: Difficulty) => this.net.send({ t: 'options', minutes, difficulty }),
+      start: () => this.net.send({ t: 'start' }),
+    };
+    return new LobbyScreen(actions, room);
+  }
+
   private onProblem(problem: NetProblem) {
     this.net.close();
+    if (this.searching && problem !== 'version') {
+      this.startOffline();
+      const why = problem === 'busy' ? 'Every online match is full' : 'The online server did not answer';
+      this.game.hud!.report(`${why}, so this one is against AI`, 9000);
+      return;
+    }
     if (!this.inMenu) this.showMenu();
     this.showHome(problemScreen(problem, this.actions.back, () => this.startOffline()));
   }

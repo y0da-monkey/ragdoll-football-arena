@@ -2,17 +2,13 @@ import { SKILLS, type Difficulty } from '../../../shared/ai/skills.ts';
 import { MAX_NAME, type RoomView } from '../../../shared/net/messages.ts';
 import type { NetProblem } from '../net/NetClient.ts';
 import { TEAMS } from '../render/palette.ts';
-import { change, settings } from '../settings.ts';
+import { change, guestName, settings } from '../settings.ts';
 import { buttonIcon, h } from './dom.ts';
 import { choice, patch, sheet } from './menus.ts';
 
-const FIRST = ['Floppy', 'Wobbly', 'Dizzy', 'Bouncy', 'Fuzzy', 'Saggy', 'Patchy', 'Lumpy'];
-const LAST = ['Button', 'Thread', 'Stitch', 'Sock', 'Pocket', 'Zipper'];
-const pick = (list: string[]) => list[Math.floor(Math.random() * list.length)];
-
 /** Ask what to call the player, with a name filled in so that nobody has to think of one. */
 export function nameScreen(back: () => void, next: () => void) {
-  const field = h('input', { type: 'text', maxLength: MAX_NAME, value: settings.name || `${pick(FIRST)} ${pick(LAST)}`.slice(0, MAX_NAME), 'aria-label': 'Your name', autocomplete: 'off' });
+  const field = h('input', { type: 'text', maxLength: MAX_NAME, value: settings.name || guestName, 'aria-label': 'Your name', autocomplete: 'off' });
   const go = () => {
     change({ name: field.value.trim() });
     next();
@@ -36,8 +32,9 @@ export function joinScreen(back: () => void, join: (code: string) => void, code 
   return sheet('Join room', back, field, h('p', { class: 'note' }, 'Ask your friend for the four letters shown in their room.'), h('footer', {}, button));
 }
 
-export function waitScreen(title: string, text: string, cancel: () => void) {
-  return sheet(title, cancel, h('p', {}, text));
+/** `instead` offers a match against AI to people who would rather not wait. */
+export function waitScreen(title: string, text: string, cancel: () => void, instead?: () => void) {
+  return sheet(title, cancel, h('p', {}, text), instead ? h('footer', {}, patch('Play against AI instead', instead)) : null);
 }
 
 const PROBLEMS: Record<NetProblem, [title: string, text: string]> = {
@@ -55,6 +52,41 @@ export function problemScreen(problem: NetProblem, back: () => void, playOffline
   const [title, text] = PROBLEMS[problem];
   const action = problem === 'version' ? patch('Reload', () => location.reload(), 'sunny', { 'data-first': '' }) : patch('Play against AI', playOffline, 'sunny', { 'data-first': '' });
   return sheet(title, back, h('p', {}, text), h('footer', {}, action));
+}
+
+/** The queue for a public match: who is there already, and how long it takes until it starts. */
+export class QueueScreen {
+  readonly node: HTMLElement;
+  private readonly seats = h('ol', { class: 'queue' });
+  private readonly count = h('p', { class: 'queue-count', role: 'status' });
+  private readonly note = h('p', { class: 'note centred' });
+  private readonly start: HTMLElement;
+  private startsAt = 0;
+
+  constructor(leave: () => void, start: () => void, room: RoomView) {
+    this.start = patch('Start now', start, 'sunny', { 'data-first': '' });
+    this.node = sheet('Finding players', leave, this.count, this.seats, this.note, h('footer', {}, this.start));
+    this.update(room);
+    const clock = setInterval(() => (this.node.isConnected ? this.tick() : clearInterval(clock)), 250);
+  }
+
+  update(room: RoomView) {
+    this.startsAt = performance.now() + room.startsIn * 1000;
+    const people = room.seats.filter(Boolean).length;
+    this.count.textContent = people === 1 ? 'You are the first one here' : `${people} of 6 players`;
+    this.seats.replaceChildren(
+      ...room.seats.map((seat, id) =>
+        h('li', { class: seat ? '' : 'empty' }, buttonIcon(seat ? TEAMS[id < 3 ? 0 : 1].color : '#d9c6ea'), h('span', {}, seat ? (id === room.you ? 'You' : seat.name) : 'Waiting')),
+      ),
+    );
+    this.start.hidden = people > 1; // nobody gets to cut the wait short for the others
+    this.tick();
+  }
+
+  private tick() {
+    const seconds = Math.max(0, Math.ceil((this.startsAt - performance.now()) / 1000));
+    this.note.textContent = `Starts in ${seconds} s. AI plays the empty places until somebody takes them.`;
+  }
 }
 
 export interface LobbyActions {

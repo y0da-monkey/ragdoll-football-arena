@@ -10,7 +10,7 @@ let server: RunningServer;
 let clients: TestClient[];
 
 beforeEach(async () => {
-  server = await startServer({ port: 0, reconnectSeconds: 1.5, resultSeconds: 1 });
+  server = await startServer({ port: 0, reconnectSeconds: 1.5, resultSeconds: 1, queueSeconds: 1 });
   clients = [];
 });
 afterEach(async () => {
@@ -231,15 +231,41 @@ test('when the host leaves, somebody else becomes host', async () => {
   await guest.roomIs('promoted', (r) => r.host === r.you);
 });
 
-test('quick play drops strangers into the same running match', async () => {
+test('strangers wait in the same queue, then play together with AI in the empty places', async () => {
   const [a, b] = [await connect('Ada'), await connect('Ben')];
   a.send({ t: 'quick' });
-  await a.roomIs('playing at once', (r) => r.state === 'match' && r.isPublic);
+  await a.roomIs('waiting', (r) => r.state === 'lobby' && r.isPublic);
+  expect(a.room.startsIn).toBeGreaterThan(0.5);
   b.send({ t: 'quick' });
-  await b.roomIs('playing too', (r) => r.state === 'match');
+  await a.roomIs('sees Ben coming', (r) => r.seats.some((s) => s?.name === 'Ben'));
+  expect(a.room.state).toBe('lobby');
+  await b.roomIs('playing', (r) => r.state === 'match');
   expect(b.room.code).toBe(a.room.code);
-  await a.roomIs('sees Ben', (r) => r.seats.some((s) => s?.name === 'Ben' && !s.bot));
-  expect(Math.floor(a.room.you / 3)).not.toBe(Math.floor(b.room.you / 3));
+  expect(b.room.seats.filter((s) => s!.bot)).toHaveLength(4);
+  expect(Math.floor(a.room.you / 3)).not.toBe(Math.floor(b.room.you / 3)); // one in each team
+});
+
+test('whoever comes later takes the place of an AI player in the running match', async () => {
+  const early = await connect('Ada');
+  early.send({ t: 'quick' });
+  await early.roomIs('waiting', (r) => r.state === 'lobby');
+  early.send({ t: 'start' }); // nobody else there: no need to wait
+  await early.roomIs('playing at once', (r) => r.state === 'match', 500);
+  const late = await connect('Ben');
+  late.send({ t: 'quick' });
+  await late.roomIs('playing too', (r) => r.state === 'match', 500);
+  expect(late.room.code).toBe(early.room.code);
+  await early.roomIs('sees Ben', (r) => r.seats.some((s) => s?.name === 'Ben' && !s.bot));
+});
+
+test('a full queue does not wait any longer', async () => {
+  await server.close();
+  server = await startServer({ port: 0, queueSeconds: 60 });
+  const people = await Promise.all(['Ada', 'Ben', 'Cleo', 'Dev', 'Eva', 'Finn'].map((name) => connect(name)));
+  for (const p of people) p.send({ t: 'quick' });
+  await Promise.all(people.map((p) => p.roomIs('playing', (r) => r.state === 'match', 2000)));
+  expect(new Set(people.map((p) => p.room.code)).size).toBe(1);
+  expect(people[0].room.seats.every((s) => !s!.bot)).toBe(true);
 });
 
 test('after full time a rematch starts when everyone wants one', async () => {

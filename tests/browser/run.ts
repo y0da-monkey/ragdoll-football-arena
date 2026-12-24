@@ -17,7 +17,7 @@ declare const app: App; // the game puts itself on `window`
 const OUT = 'test-results';
 mkdirSync(OUT, { recursive: true });
 
-const server = await startServer({ port: 0, reconnectSeconds: 20, resultSeconds: 60 });
+const server = await startServer({ port: 0, reconnectSeconds: 20, resultSeconds: 60, queueSeconds: 8 });
 process.env.VITE_SERVER_URL = `ws://localhost:${server.port}`;
 const outDir = `${process.cwd()}/${OUT}/site`;
 await build({ root: 'client', logLevel: 'error', build: { outDir, emptyOutDir: true } });
@@ -74,7 +74,8 @@ try {
 
   await step('offline: start from the menu, run, shoot, pause and resume', async () => {
     await picture(solo, 'menu');
-    await button(solo, 'Play').click();
+    await button(solo, 'Play against AI').click();
+    await button(solo, 'Start match').click();
     await phase(solo, 'playing');
     const from = await look(solo);
     await solo.keyboard.down('KeyW');
@@ -132,9 +133,10 @@ try {
     await solo.context().setOffline(true);
     await solo.reload();
     await solo.waitForFunction(() => 'app' in window);
-    await button(solo, 'Play').click();
+    await button(solo, 'Play').click(); // looks for people, cannot reach the server, and starts against AI
+    await solo.locator('.feed', { hasText: 'against AI' }).waitFor();
     await phase(solo, 'playing');
-    problems.length = 0; // it did notice that the online server cannot be reached
+    problems.length = 0; // the browser reports the failed connection, as it should
   });
   await solo.context().close();
 
@@ -262,15 +264,21 @@ try {
   });
   for (const p of pages) await p.context().close();
 
-  await step('online: two strangers land in the same public match', async () => {
+  await step('online: Play puts two strangers in the same queue and then in the same match', async () => {
     const [a, b] = [await open(), await open()];
-    for (const [page, name] of [[a, 'Gia'], [b, 'Hal']] as const) {
-      await button(page, 'Play online').click();
-      await page.locator('input[type=text]').fill(name);
-      await button(page, 'Continue').click();
-      await page.waitForFunction(() => app.game.session.localId !== null);
-    }
-    await a.waitForFunction(() => app.game.session.players.some((p) => p.name === 'Hal'), null, { timeout: 5000 });
+    await button(a, 'Play').click();
+    await a.getByText('You are the first one here').waitFor();
+    await button(b, 'Play').click();
+    await a.getByText('2 of 6 players').waitFor();
+    await picture(a, 'queue');
+    await Promise.all([a, b].map((p) => p.waitForFunction(() => app.game.session.localId !== null))); // the menu is gone
+    const [one, two] = [await look(a), await look(b)];
+    assert.notEqual(one.id, two.id);
+    assert.equal(await a.evaluate(() => app.game.session.players.filter((p) => p.bot).length), 4);
+    // Somebody who comes later drops straight into the match, in place of an AI player.
+    const c = await open();
+    await button(c, 'Play').click();
+    await a.waitForFunction(() => app.game.session.players.filter((p) => p.bot).length === 3, null, { timeout: 5000 });
   });
 
   console.log(`\nAll browser tests passed. Pictures are in ${OUT}/.`);

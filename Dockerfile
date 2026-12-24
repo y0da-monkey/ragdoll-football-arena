@@ -10,6 +10,7 @@ FROM node:22-alpine
 WORKDIR /app
 COPY --from=build /app/dist/server/index.mjs .
 USER node
-ENV PORT=8080
+# Only the game's own website may connect. Set ALLOWED_ORIGINS on the host if it moves to another address.
+ENV PORT=8080 ALLOWED_ORIGINS=https://y0da-monkey.github.io
 EXPOSE 8080
 CMD ["node", "index.mjs"]

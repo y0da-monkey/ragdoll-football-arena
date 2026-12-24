@@ -3,6 +3,7 @@ import type { Quality } from './render/stage.ts';
 
 /** Everything the game remembers between visits. */
 export interface Settings {
+  /** Empty until chosen: see `guestName`. */
   name: string;
   look: number;
   difficulty: Difficulty;
@@ -18,6 +19,10 @@ export interface Settings {
 }
 
 const KEY = 'ragdoll-football-arena';
+
+const pick = (list: string[]) => list[Math.floor(Math.random() * list.length)];
+/** What people are called until they choose a name themselves. */
+export const guestName = `${pick(['Floppy', 'Wobbly', 'Dizzy', 'Bouncy', 'Fuzzy', 'Saggy', 'Patchy', 'Lumpy'])} ${pick(['Button', 'Thread', 'Stitch', 'Sock', 'Zipper'])}`;
 
 const DEFAULTS: Settings = {
   name: '',

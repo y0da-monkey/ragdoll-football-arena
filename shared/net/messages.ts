@@ -6,7 +6,7 @@ import type { GameEvent, PlayerStats, Team } from '../sim/types.ts';
  * Raise this number whenever messages, inputs or snapshots change shape, so that an old tab gets
  * told to reload instead of misbehaving.
  */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 export const MAX_NAME = 14;
 
@@ -45,8 +45,10 @@ export interface Seat {
 export interface RoomView {
   code: string;
   isPublic: boolean;
-  /** `results` is the pause between matches. */
+  /** `lobby` is the waiting room of a private match, or the queue for a public one. `results` is the pause between matches. */
   state: 'lobby' | 'match' | 'results';
+  /** Seconds until a public match starts, while people are still queueing for it. */
+  startsIn: number;
   /** Counts matches, so clients notice when a new one starts. */
   round: number;
   minutes: number;

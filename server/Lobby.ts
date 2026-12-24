@@ -31,11 +31,15 @@ export class Lobby {
     return this.rooms.get(code.toUpperCase());
   }
 
-  /** The fullest public match with a seat free, so that strangers end up together instead of spread thin. */
+  /**
+   * The best public room for somebody who just wants to play: one where people are queueing, or else
+   * the fullest running match with a seat free, so that strangers end up together instead of spread thin.
+   */
   findPublic(): Room | null {
+    const rank = (room: Room) => room.members.length + (room.isRunning ? 0 : 10);
     let best: Room | null = null;
     for (const room of this.rooms.values()) {
-      if (room.isPublic && !room.isFull && (!best || room.members.length > best.members.length)) best = room;
+      if (room.isPublic && !room.isFull && (!best || rank(room) > rank(best))) best = room;
     }
     return best;
   }

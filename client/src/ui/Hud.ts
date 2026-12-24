@@ -141,11 +141,12 @@ export class Hud {
     setTimeout(() => node.remove(), duration);
   }
 
-  private report(text: string) {
+  /** A line of small print on the right. */
+  report(text: string, duration = 4200) {
     const line = h('p', {}, text);
     this.feed.prepend(line);
     while (this.feed.children.length > 4) this.feed.lastChild!.remove();
-    setTimeout(() => line.remove(), 4200);
+    setTimeout(() => line.remove(), duration);
   }
 
   private tickOffHints(input: Session['match']['players'][number]['input']) {

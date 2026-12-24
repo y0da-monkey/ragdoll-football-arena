@@ -45,6 +45,7 @@ export interface Member {
 export interface RoomTimes {
   reconnectSeconds: number;
   resultSeconds: number;
+  queueSeconds: number;
 }
 
 /** One group of up to six people: first in a lobby, then playing matches together. */
@@ -61,6 +62,8 @@ export class Room {
   private looks: number[] = [];
   private tick = 0;
   private resultsAt = 0;
+  /** Seconds a public room has been waiting for people. */
+  private queued = 0;
 
   constructor(
     readonly code: string,
@@ -175,6 +178,11 @@ export class Room {
     for (const m of [...this.members]) {
       if (!m.connection && now - m.lostAt > this.times.reconnectSeconds) this.leave(m);
     }
+    if (this.isPublic && this.state === 'lobby') {
+      this.queued += DT;
+      if (this.isFull || this.queued >= this.times.queueSeconds) this.kickOff();
+      return;
+    }
     const { match, bots } = this;
     if (!match || !bots || !this.present.length) return; // nobody watching: hold the match until someone is back
     this.tick++;
@@ -265,8 +273,9 @@ export class Room {
     const { code, isPublic, state, round, minutes, difficulty } = this;
     const seats = this.seats();
     const host = this.host?.seat ?? -1;
+    const startsIn = this.isPublic && state === 'lobby' ? this.times.queueSeconds - this.queued : 0;
     for (const m of this.members) {
-      m.connection?.send({ t: 'room', room: { code, isPublic, state, round, minutes, difficulty, seats, you: m.seat, host } });
+      m.connection?.send({ t: 'room', room: { code, isPublic, state, startsIn, round, minutes, difficulty, seats, you: m.seat, host } });
     }
   }
 

@@ -20,6 +20,8 @@ export interface ServerOptions {
   reconnectSeconds?: number;
   /** Pause between matches in a public room. */
   resultSeconds?: number;
+  /** How long the first person in the queue for a public match waits for others. */
+  queueSeconds?: number;
 }
 
 export interface RunningServer {
@@ -35,13 +37,13 @@ const BUSY_LOAD = 0.85;
 
 /** Start the multiplayer server: a tiny web page for health checks, WebSockets for playing, and the game loop. */
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
-  const { allowedOrigins = [], maxPlayers = 300, maxPerAddress = 60, reconnectSeconds = 45, resultSeconds = 14 } = options;
+  const { allowedOrigins = [], maxPlayers = 300, maxPerAddress = 60, reconnectSeconds = 45, resultSeconds = 14, queueSeconds = 12 } = options;
   await loadPhysics();
 
   const started = performance.now();
   const now = () => (performance.now() - started) / 1000;
   let load = 0;
-  const lobby = new Lobby(() => load < BUSY_LOAD, { reconnectSeconds, resultSeconds });
+  const lobby = new Lobby(() => load < BUSY_LOAD, { reconnectSeconds, resultSeconds, queueSeconds });
   const clients = new Set<Client>();
   const perAddress = new Map<string, number>();
 
