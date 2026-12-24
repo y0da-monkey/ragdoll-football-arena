@@ -1,3 +1,4 @@
+import type { Count } from '../shared/net/statistics.ts';
 import { Room, type Member, type RoomTimes } from './Room.ts';
 
 /** No vowels, so codes never spell anything, and no letters that are easily mixed up. */
@@ -17,13 +18,15 @@ export class Lobby {
 
   /**
    * `hasCapacity` says whether another match fits in without slowing down the others. `index` and `count`
-   * say which process this is, so that it only hands out codes that lead back to it.
+   * say which process this is, so that it only hands out codes that lead back to it. `counted` hears about
+   * matches, for the statistics.
    */
   constructor(
     private readonly hasCapacity: () => boolean,
     private readonly times: RoomTimes,
     private readonly index = 0,
     private readonly count = 1,
+    private readonly counted?: Count,
   ) {}
 
   /** Open a new room, or return null when the server is too busy. */
@@ -33,7 +36,7 @@ export class Lobby {
     do {
       code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
     } while (this.rooms.has(code) || homeOf(code, this.count) !== this.index);
-    const room = new Room(code, isPublic, this.times);
+    const room = new Room(code, isPublic, this.times, this.counted);
     this.rooms.set(code, room);
     return room;
   }

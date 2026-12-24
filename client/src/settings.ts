@@ -16,6 +16,8 @@ export interface Settings {
   quality: Quality | 'auto';
   volume: number;
   muted: boolean;
+  /** Whether this browser may show up in the statistics, as one more visitor or player. */
+  counted: boolean;
 }
 
 const KEY = 'ragdoll-football-arena';
@@ -36,6 +38,7 @@ const DEFAULTS: Settings = {
   quality: 'auto',
   volume: 0.6,
   muted: false,
+  counted: true,
 };
 
 export const settings: Settings = { ...DEFAULTS, ...load() };

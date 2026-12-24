@@ -3,6 +3,7 @@ import WebSocket from 'ws';
 import { PROTOCOL, type ClientMessage, type RoomView, type ServerMessage } from '../shared/net/messages.ts';
 import { encodeInputs } from '../shared/net/inputs.ts';
 import { decodeSnapshot, type Snapshot } from '../shared/net/snapshot.ts';
+import { utcDay, type Statistics } from '../shared/net/statistics.ts';
 import { idleInput } from '../shared/sim/types.ts';
 import { startServer, type RunningServer, type Status } from '../server/server.ts';
 
@@ -67,11 +68,11 @@ class TestClient {
     this.until(what, () => this.messages.some((m) => m.t === 'room') && condition(this.room), ms);
 }
 
-async function connect(name: string, token?: string, query = '') {
+async function connect(name: string, token?: string, query = '', uncounted = false) {
   const client = new TestClient(new WebSocket(`ws://localhost:${server.port}/${query}`));
   clients.push(client);
   await new Promise((resolve) => client.socket.once('open', resolve));
-  client.send({ t: 'hello', v: PROTOCOL, name, look: 0, token });
+  client.send({ t: 'hello', v: PROTOCOL, name, look: 0, token, uncounted });
   await client.until('welcome', () => client.messages.some((m) => m.t === 'welcome'));
   return client;
 }
@@ -90,6 +91,15 @@ async function roomWith(...names: string[]) {
   }
   return [host, ...guests];
 }
+
+/** What the server counted today. */
+const counted = async () => {
+  const { days } = (await (await fetch(`http://localhost:${server.port}/stats`)).json()) as Statistics;
+  return days[utcDay()] ?? {};
+};
+/** Report something the way the website does. The answer is an HTTP status. */
+const report = async (body: string, headers: Record<string, string> = {}) =>
+  (await fetch(`http://localhost:${server.port}/count`, { method: 'POST', body, headers })).status;
 
 const errorOf = (c: TestClient) => (c.messages.find((m) => m.t === 'error') as { code: string } | undefined)?.code;
 
@@ -285,6 +295,59 @@ test('after full time a rematch starts when everyone wants one', async () => {
   await guest.until('fresh score', () => guest.snapshots.at(-1)!.score.join() === '0,0');
 });
 
+test('an online match counts once, and each person in it as one who joined', async () => {
+  const [host, guest] = await roomWith('Ada', 'Ben');
+  guest.send({ t: 'ready', ready: true });
+  await host.roomIs('ready', (r) => r.seats[guest.room.you]?.ready === true);
+  expect(await counted()).toEqual({});
+  host.send({ t: 'start' });
+  await host.until('playing', () => host.snapshots.at(-1)?.phase === 'playing');
+  expect(await counted()).toEqual({ onlineStarted: 1, onlineJoins: 2 });
+
+  // Losing the connection and coming back is not another one.
+  guest.socket.terminate();
+  const back = await connect('Ben', guest.token);
+  await back.roomIs('back', (r) => r.state === 'match');
+  server.lobby.rooms.get(host.room.code)!.match!.clock = 0.05;
+  server.lobby.rooms.get(host.room.code)!.match!.score = [2, 1];
+  await host.roomIs('results', (r) => r.state === 'results');
+  expect(await counted()).toEqual({ onlineStarted: 1, onlineJoins: 2, onlineFinished: 1 });
+});
+
+test('people who do not want to be counted are not, and neither are matches with nobody else in them', async () => {
+  const quiet = await connect('Ada', undefined, '', true);
+  quiet.send({ t: 'quick' });
+  await quiet.roomIs('waiting', (r) => r.state === 'lobby');
+  quiet.send({ t: 'start' });
+  await quiet.roomIs('playing', (r) => r.state === 'match');
+  expect(await counted()).toEqual({});
+  const other = await connect('Ben');
+  other.send({ t: 'quick' });
+  await other.roomIs('playing too', (r) => r.state === 'match');
+  expect(await counted()).toEqual({ onlineStarted: 1, onlineJoins: 1 });
+});
+
+test('browsers can report what only they know, and nothing else', async () => {
+  expect(await report('visitors,newVisitors')).toBe(204);
+  expect(await report('visitors,visitors')).toBe(204);
+  expect(await report('onlineStarted')).toBe(400); // the server sees that for itself
+  expect(await report('visitors,__proto__')).toBe(400);
+  expect(await report('')).toBe(400);
+  expect(await report('visitors,'.repeat(500))).toBe(413);
+  expect(await counted()).toEqual({ visitors: 2, newVisitors: 1 });
+});
+
+test('other websites cannot report anything, and nobody can report without end', async () => {
+  await server.close();
+  server = await startServer({ port: 0, allowedOrigins: ['https://good.example'], maxPerAddress: 2 });
+  expect(await report('visitors', { origin: 'https://evil.example' })).toBe(403);
+  const answers = [];
+  for (let i = 0; i < 12; i++) answers.push(await report('visitors', { origin: 'https://good.example' }));
+  expect(answers.filter((a) => a === 204)).toHaveLength(10);
+  expect(answers.at(-1)).toBe(429);
+  expect(await counted()).toEqual({ visitors: 10 });
+});
+
 test('a full server says so instead of leaving people hanging', async () => {
   await server.close();
   server = await startServer({ port: 0, maxPlayers: 1 });
@@ -352,4 +415,5 @@ test('a busy server opens new rooms in a helper process, and everybody still fin
   await b.roomIs('in the same queue', (r) => r.code === a.room.code);
   await new Promise((r) => setTimeout(r, 1200));
   expect(await status()).toMatchObject({ players: 4, rooms: 2 });
+  expect(await counted()).toEqual({ onlineStarted: 2, onlineJoins: 4 });
 }, 20_000);

@@ -26,6 +26,7 @@ Any host that can run a Docker image or Node.js 22 and allows WebSockets will do
 | `PROCESSES` | 2 | Processor cores to use at most. The second process starts when the first one gets busy |
 | `MAX_PLAYERS` | 300 | People at the same time, for each process |
 | `MAX_PER_ADDRESS` | 60 | Connections from one internet address, for each process. A whole school can share one |
+| `STATS_DIR` | the volume, on Railway | Folder for the [statistics](ANALYTICS.md). Without one they start again with every restart |
 
 **Run exactly one copy** (one "replica" or "instance"). It starts more processes by itself, but two copies would not know
 about each other's rooms.
@@ -53,6 +54,19 @@ $5 of the trial last about 20 such hours. Set a spending limit in the workspace 
 plan on the [plans page](https://railway.com/workspace/plans) and press **Redeploy**. It allows one processor core and half a gigabyte
 of memory, so set the variable `PROCESSES` to 1 there. That is enough for about 90 people. For more, there is the Hobby plan.
 
+#### Keep the statistics
+
+The server counts players and matches ([what exactly](ANALYTICS.md)). To keep the numbers when it restarts, it needs a
+place to write them down, which Railway calls a volume:
+
+1. Open the project, right-click the empty area around the service and choose **Volume**.
+2. Pick the game server as the service to connect it to, and enter `/data` as the mount path.
+3. Press **Deploy** to apply the change. The server restarts once.
+
+The yellow notice on the [statistics page](https://y0da-monkey.github.io/ragdoll-football-arena/stats.html) is then gone. With a
+volume the server is away for a few seconds longer whenever it is updated. If the trial ends and you choose no plan, Railway
+deletes the volume after 30 days. On the Free plan it stays.
+
 ### Render
 
 The free plan costs nothing and asks for nothing, but it is slow (a tenth of a processor core, so about 25 players)
@@ -69,6 +83,18 @@ it there and push. To try another server without a commit, set the repository va
 Secrets and variables → Actions → Variables**), then **Actions → Test and publish the website → Run workflow.**
 
 The menu then says how many people are playing.
+
+### Website statistics with Cloudflare
+
+Cloudflare Web Analytics is free and shows page views, countries, devices and where visitors come from. The code for it is
+built in and waits for a token:
+
+1. Make a free account on [dash.cloudflare.com](https://dash.cloudflare.com), open **Web Analytics** and choose **Add a site**.
+2. Enter the hostname `y0da-monkey.github.io` and press **Done**.
+3. Cloudflare shows a piece of code. Only copy the token in it, the letters and numbers after `"token":`. It is not a secret,
+   because every visitor's browser gets to see it.
+4. On GitHub, open **Settings → Secrets and variables → Actions → Variables** and add a variable called `CLOUDFLARE_TOKEN` with it.
+5. **Actions → Test and publish the website → Run workflow.** The first numbers appear a few minutes after the next visit.
 
 ### Check that it works
 
@@ -93,5 +119,5 @@ are then asked to reload.
 - Play a few matches over real connections: Wi-Fi, a phone on mobile data, and a friend in another country.
 - Try it on an iPhone and an Android phone.
 - Watch `/status` during the first hours.
-- The game has no visitor counter. If you want to know what an ad brings in, add one first, and mention it on the
-  website if it stores anything about people.
+- Look at the [statistics page](https://y0da-monkey.github.io/ragdoll-football-arena/stats.html). If it shows a yellow notice, add the
+  volume first, or the numbers from your ad are gone with the next restart.

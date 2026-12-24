@@ -82,7 +82,7 @@ async function join(id: number) {
   });
   await new Promise((resolve) => socket.once('open', resolve).once('error', resolve));
   const send = (message: object) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(message));
-  send({ t: 'hello', v: PROTOCOL, name: `Bot ${id}`, look: id % 8 });
+  send({ t: 'hello', v: PROTOCOL, name: `Bot ${id}`, look: id % 8, uncounted: true });
   if (perRoom === 6) send({ t: 'quick' });
   else if (id % perRoom === 0) send({ t: 'create' });
   else {

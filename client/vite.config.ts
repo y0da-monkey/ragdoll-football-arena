@@ -9,6 +9,7 @@ export default defineConfig({
   build: {
     outDir: '../dist/client',
     emptyOutDir: true,
+    rolldownOptions: { input: ['index.html', 'stats.html'].map((name) => `${import.meta.dirname}/${name}`) },
     chunkSizeWarningLimit: 4000, // the physics engine ships as one large WebAssembly chunk
   },
 });

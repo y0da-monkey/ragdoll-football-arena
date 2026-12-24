@@ -11,6 +11,7 @@ import { build, preview } from 'vite';
 import type { App } from '../../client/src/App.ts';
 import type { OnlineSession } from '../../client/src/net/OnlineSession.ts';
 import { startServer } from '../../server/server.ts';
+import { utcDay, type Statistics } from '../../shared/net/statistics.ts';
 
 declare const app: App; // the game puts itself on `window`
 
@@ -163,6 +164,59 @@ try {
     await picture(solo, 'results');
     await button(solo, 'Return to menu').click();
     await button(solo, 'Play').waitFor();
+  });
+
+  await step('statistics: a visitor, a player, a match and a second visit are told apart', async () => {
+    const counted = async () => {
+      const { days }: Statistics = await (await fetch(`http://localhost:${server.port}/stats`)).json();
+      return { ...days[utcDay()] };
+    };
+    const before = await counted();
+    /** What has been added since `before`. Reports take a moment to arrive. */
+    const added = async (expected: object) => {
+      let news = {};
+      for (let i = 0; i < 40; i++) {
+        news = Object.fromEntries(Object.entries(await counted()).map(([k, n]) => [k, n - (before[k as keyof typeof before] ?? 0)]).filter(([, n]) => n));
+        if (JSON.stringify(Object.entries(news).sort()) === JSON.stringify(Object.entries(expected).sort())) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.deepEqual(news, expected);
+    };
+    const page = await open();
+    await added({ visitors: 1, newVisitors: 1 });
+    const playToTheEnd = async () => {
+      await page.evaluate(() => app.startOffline());
+      await phase(page, 'playing');
+      await page.evaluate(() => Object.assign(app.game.session.match, { clock: 0.05, score: [2, 1] }));
+      await phase(page, 'ended');
+    };
+    await playToTheEnd();
+    const once = { visitors: 1, newVisitors: 1, players: 1, newPlayers: 1, sessions: 1, aiStarted: 1, aiFinished: 1 };
+    await added(once);
+    await page.reload();
+    await page.waitForFunction(() => 'app' in window);
+    await playToTheEnd(); // the same person, so only the session and the match are new
+    await added({ ...once, sessions: 2, aiStarted: 2, aiFinished: 2 });
+
+    // Somebody who switched it off in the settings leaves no trace.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await button(page, 'Settings').click();
+    await added({ ...once, visitors: 2, newVisitors: 2, sessions: 2, aiStarted: 2, aiFinished: 2 });
+    await page.locator('label:has-text("Count me in the statistics") input').click();
+    await button(page, 'Back').click();
+    await playToTheEnd();
+    await page.waitForTimeout(500);
+    await added({ ...once, visitors: 2, newVisitors: 2, sessions: 2, aiStarted: 2, aiFinished: 2 });
+
+    // The page that shows it all.
+    const { visitors, players } = await counted();
+    await page.goto(`${url}stats.html`);
+    const tile = (name: string) => page.locator('dl > div', { has: page.locator(`dt:text-is("${name}")`) }).locator('dd').first().innerText();
+    await page.locator('dl').first().waitFor();
+    assert.deepEqual([await tile('Visitors'), await tile('Players')], [String(visitors), String(players)]);
+    await page.screenshot({ path: `${OUT}/statistics.png` });
+    await page.close();
   });
 
   await step('offline: after one visit the game opens without internet', async () => {

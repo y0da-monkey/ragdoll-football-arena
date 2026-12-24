@@ -1,0 +1,42 @@
+/* The statistics page. It shares cloth, thread and tape with the game (see ../ui/styles.css), but it is for reading. */
+html, body { height: auto; overflow: visible; }
+html { font-size: 16px; }
+body { background: var(--dusk); padding: 1.5rem 1rem 3rem; user-select: text; -webkit-user-select: text; }
+main {
+  max-width: 60rem; margin: auto; padding: 1.8rem clamp(1rem, 4vw, 2.4rem) 2.4rem; border-radius: 1.3rem 1rem 1.4rem 1.1rem;
+  background: var(--weave), var(--thread); display: grid; gap: 1.1rem;
+}
+h1 { margin: 0; font: 400 clamp(1.9rem, 6vw, 2.8rem)/1.1 var(--display); }
+h2 { font: 400 1.35rem/1.2 var(--display); }
+.warning { padding: 0.7rem 1rem; border-radius: 0.7rem; background: var(--tape); font-weight: 700; }
+.field { grid-template-columns: minmax(0, 26rem); }
+.field > span { display: none; }
+.numbers { display: grid; gap: 1.8rem; }
+
+/* Two columns that never mix: who looked at the page, and who played. */
+section { display: grid; gap: 0.8rem; }
+dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 44%), 1fr)); gap: 1.3rem 1.5rem; }
+dt { font-weight: 700; }
+dd { margin: 0; }
+dd:not(.note) { font-size: 2.6rem; line-height: 1.1; font-weight: 700; }
+
+.scroller { overflow-x: auto; }
+table { min-width: 44rem; }
+thead th { vertical-align: bottom; padding: 0 0 0.4rem 1.2rem; line-height: 1.2; }
+thead th:first-child { padding-left: 0; }
+td, tbody th { padding: 0.45rem 0 0.45rem 1.2rem; border-top: 1px solid rgb(42 24 56 / 0.14); }
+tbody th { padding-left: 0; white-space: nowrap; }
+th:is(:nth-child(2), :nth-child(3)) { text-align: left; }
+.bar { width: 24%; }
+/* The number needs 3.5rem next to the longest bar. All bars share one scale, so visitors and players can be compared. */
+.bar i { display: inline-block; width: calc((100% - 3.5rem) * var(--share)); height: 0.9rem; border-radius: 0 0.25rem 0.25rem 0; vertical-align: -0.1rem; }
+.bar span { margin-left: 0.5rem; }
+td.bar { text-align: left; }
+.visitors i { background: #b79fd3; }
+/* A length of measuring tape, like the timer in the game. */
+.players i {
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 1.6rem),
+    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px 0.32rem) top / 100% 45% no-repeat,
+    var(--tape);
+}

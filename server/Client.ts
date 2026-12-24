@@ -19,6 +19,7 @@ export class Client implements Connection {
   private name: string | null = null;
   private look = 0;
   private greeted = false;
+  private counted = true;
   private budget = MAX_PER_SECOND;
 
   constructor(private readonly socket: WebSocket, private readonly lobby: Lobby, private readonly now: () => number) {
@@ -106,6 +107,7 @@ export class Client implements Connection {
     if (m.v !== PROTOCOL) return this.refuse('version');
     this.greeted = true;
     this.name = cleanName(m.name);
+    this.counted = m.uncounted !== true;
     this.look = Number.isInteger(m.look) && (m.look as number) in DOLL_NAMES ? (m.look as number) : 0;
     const kept = typeof m.token === 'string' ? this.lobby.findSeat(m.token) : null;
     // The old connection may not have noticed yet that it is dead, so the newest one wins.
@@ -122,7 +124,7 @@ export class Client implements Connection {
     if (room === this.place?.room) return;
     if (room.isFull) return this.refuse('full');
     this.exit();
-    const member = room.join(this.name, this.look, this);
+    const member = room.join(this.name, this.look, this, this.counted);
     this.place = { room, member };
     this.send({ t: 'welcome', token: member.token, room: true });
   }

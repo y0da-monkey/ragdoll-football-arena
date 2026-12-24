@@ -1,6 +1,7 @@
 import type { Difficulty } from '../../shared/ai/skills.ts';
 import type { RoomView } from '../../shared/net/messages.ts';
 import { change, onSettingsChange, settings } from './settings.ts';
+import { countFinish, countStart, countVisit } from './analytics.ts';
 import { Sound } from './audio/Sound.ts';
 import { Game } from './game/Game.ts';
 import { MenuStage } from './game/MenuStage.ts';
@@ -56,6 +57,7 @@ export class App {
     this.net.onRoom = (room) => this.onRoom(room);
     this.net.onProblem = (problem) => this.onProblem(problem);
 
+    countVisit();
     this.showMenu();
     this.arrive();
     let last = performance.now();
@@ -110,7 +112,12 @@ export class App {
     this.ui.append(this.game.hud!.root);
     if (isTouchDevice) this.ui.append(this.touch.root);
     this.input.setPlaying(true);
-    this.game.onFullTime = () => setTimeout(() => this.showResults(), 2600);
+    const online = session instanceof OnlineSession;
+    countStart(online);
+    this.game.onFullTime = () => {
+      countFinish(online);
+      setTimeout(() => this.showResults(), 2600);
+    };
   }
 
   private readonly actions: MenuActions = {

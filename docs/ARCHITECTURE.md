@@ -124,6 +124,12 @@ starts the same program again and hands new connections over to it. Rooms live i
 people who belong together have to end up in the same one. The first letter of a room code says which one it is. For
 strangers it is simpler: everybody goes to the first process that still has room.
 
+### Statistics
+
+The server counts online matches where they happen, in [`Room`](../server/Room.ts). What it cannot see, such as matches against
+AI, browsers report as plain counter names ([`analytics.ts`](../client/src/analytics.ts)). [`Stats`](../server/Stats.ts) adds
+everything up per day and writes it to a file a few seconds later. [ANALYTICS.md](ANALYTICS.md) says what each number means.
+
 ## The look
 
 All models are built from simple shapes in code ([`render/`](../client/src/render)), and textures are painted
@@ -160,6 +166,7 @@ Sounds are soft tones made in [`Sound.ts`](../client/src/audio/Sound.ts). There 
 | WebSockets | WebRTC | Works everywhere and is much simpler | One lost packet delays the ones behind it |
 | Everything in code, no model files | Blender and glTF | Small, original, easy to change | Complex shapes would be hard to make |
 | Plain HTML and CSS for menus | React | Little to learn, little to load | Updating the screen is done by hand |
+| Counting on our own server | Google Analytics | No cookies, no IDs, nobody to ask for permission | Fewer details, and browsers could lie |
 | Rooms in the memory of one machine | Several machines and a database | Simple and cheap | A restart ends matches, and one machine is the limit |
 
 ## Where to change what
@@ -175,3 +182,4 @@ Sounds are soft tones made in [`Sound.ts`](../client/src/audio/Sound.ts). There 
 | Menus and their texts | `client/src/ui/` |
 | Keys | `client/src/input/Input.ts` |
 | What is sent over the network | `shared/net/` (raise `PROTOCOL` when the format changes) |
+| What gets counted, and the statistics page | `shared/net/statistics.ts`, `client/src/analytics.ts`, `client/src/stats/` |

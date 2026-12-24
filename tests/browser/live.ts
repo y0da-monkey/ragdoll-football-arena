@@ -15,6 +15,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 
 async function pressPlay() {
   const page = await (await browser.newContext({ viewport: { width: 640, height: 360 } })).newPage();
+  await page.addInitScript(() => localStorage.setItem('ragdoll-football-arena', '{"counted":false}')); // a test is not a visitor
   await page.goto(process.env.GAME ?? 'https://y0da-monkey.github.io/ragdoll-football-arena/');
   await page.waitForFunction(() => 'app' in window);
   await page.evaluate(() => (app.world.stage.render = () => {})); // no graphics card here, so do not draw

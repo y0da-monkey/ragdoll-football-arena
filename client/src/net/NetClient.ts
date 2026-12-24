@@ -1,9 +1,8 @@
 import { PROTOCOL, type ClientMessage, type ErrorCode, type RoomView, type ServerMessage } from '../../../shared/net/messages.ts';
 import type { GameEvent, PlayerStats } from '../../../shared/sim/types.ts';
+import { mayCount } from '../analytics.ts';
 import { guestName, settings } from '../settings.ts';
-
-/** Set when the site is built (see docs/DEPLOYMENT.md). Without it, only a server on this computer is tried. */
-const SERVER_URL: string = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? 'ws://localhost:8080' : '');
+import { SERVER_HTTP, SERVER_URL } from './address.ts';
 
 /** Whether this copy of the game knows a server to play on. */
 export const hasServer = SERVER_URL !== '';
@@ -32,7 +31,7 @@ export async function describeServer(): Promise<string> {
 async function serverStatus(): Promise<{ players: number } | null> {
   try {
     // Free hosting puts idle servers to sleep; the first request wakes them, which can take a minute.
-    const response = await fetch(`${SERVER_URL.replace(/^ws/, 'http')}/status`, { signal: AbortSignal.timeout(60_000) });
+    const response = await fetch(`${SERVER_HTTP}/status`, { signal: AbortSignal.timeout(60_000) });
     return response.ok ? await response.json() : null;
   } catch {
     return null;
@@ -99,7 +98,7 @@ export class NetClient {
     const dialled = performance.now();
     socket.binaryType = 'arraybuffer';
     socket.onopen = () => {
-      this.send({ t: 'hello', v: PROTOCOL, name: settings.name || guestName, look: settings.look, token: this.token });
+      this.send({ t: 'hello', v: PROTOCOL, name: settings.name || guestName, look: settings.look, token: this.token, uncounted: !mayCount() });
     };
     socket.onmessage = ({ data }) => {
       if (socket !== this.socket) return; // from a connection we already gave up on

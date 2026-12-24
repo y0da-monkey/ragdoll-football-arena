@@ -72,7 +72,7 @@ Open the game in two browser windows and press Play in both, and they will find 
 | --- | --- |
 | `npm run dev` | The game, reloading whenever you save a file |
 | `npm run dev:server` | The multiplayer server on port 8080, restarting whenever you save |
-| `npm test` | 101 tests of the rules, the physics, the AI, the network code and the server |
+| `npm test` | 118 tests of the rules, the physics, the AI, the network code and the server |
 | `npm run test:browser` | Plays the real game in up to six real browsers. Run `npx playwright install chromium` once before |
 | `npm run loadtest -- 200` | Connects 200 simulated players to a server and measures how it copes |
 | `npm run typecheck` | Checks the types |
@@ -115,6 +115,12 @@ predicts the match and quietly corrects itself when news from the server arrives
 
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) shows how to put the website and the server online.
 
+## Statistics
+
+[The game in numbers](https://y0da-monkey.github.io/ragdoll-football-arena/stats.html) shows how many people visit, play, come back
+and finish their matches. It counts without cookies, IDs or any other way to tell who somebody is, and everybody can
+switch it off in the settings. [docs/ANALYTICS.md](docs/ANALYTICS.md) explains every number and what it cannot tell.
+
 ## Known limitations
 
 - Tested in Chromium only: automatically, and by hand on one Windows PC. Firefox, Safari and real phones have
@@ -123,6 +129,7 @@ predicts the match and quietly corrects itself when news from the server arrives
 - The server holds about 200 people on two processor cores. When it is full, Play starts a match against AI.
 - Rooms live in the server's memory, so restarting the server ends the matches on it.
 - There are no accounts, no chat and no ranking.
+- The statistics count browsers, not people, and only reach as far as the browser remembers.
 - Names are checked for swear words in English only.
 - Balls and players collide as simple shapes, so a hand or a foot can sometimes pass through something.
 

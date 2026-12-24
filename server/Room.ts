@@ -4,6 +4,7 @@ import { Bots } from '../shared/ai/Bots.ts';
 import type { Difficulty } from '../shared/ai/skills.ts';
 import { DOLL_NAMES } from '../shared/dolls.ts';
 import type { RoomView, Seat, ServerMessage } from '../shared/net/messages.ts';
+import type { Count } from '../shared/net/statistics.ts';
 import { encodeSnapshot, stampSnapshot, takeSnapshot } from '../shared/net/snapshot.ts';
 import { Match } from '../shared/sim/Match.ts';
 import { idleInput, type GameEvent, type PlayerInput, type Team } from '../shared/sim/types.ts';
@@ -41,6 +42,8 @@ export interface Member {
   /** Number of the last input that was used. */
   ack: number;
   silentTicks: number;
+  /** Whether this person may show up in the statistics, as one more who played. */
+  readonly counted: boolean;
 }
 
 export interface RoomTimes {
@@ -67,11 +70,14 @@ export class Room {
   private resultsAt = 0;
   /** Seconds a public room has been waiting for people. */
   private queued = 0;
+  /** Whether the statistics know about the current match. */
+  private isCounted = false;
 
   constructor(
     readonly code: string,
     readonly isPublic: boolean,
     private readonly times: RoomTimes,
+    private readonly count: Count = () => {},
   ) {}
 
   get isFull() {
@@ -84,18 +90,19 @@ export class Room {
 
   // ---- People coming and going ---------------------------------------------------------------
 
-  join(name: string | null, look: number, connection: Connection): Member {
+  join(name: string | null, look: number, connection: Connection, counted = true): Member {
     const teamSize = (team: Team) => this.members.filter((m) => m.seat < 3 === (team === 0)).length;
     const seat = this.freeSeat(teamSize(0) <= teamSize(1) ? 0 : 1)!;
     const taken = this.members.map((m) => m.look);
     const doll = taken.includes(look) ? DOLL_NAMES.findIndex((_, i) => !taken.includes(i)) : look;
     const member: Member = {
       token: `${this.code}.${randomUUID()}`, name: name ?? DOLL_NAMES[doll], look: doll, seat, ready: false, connection,
-      lostAt: 0, queue: [], ack: 0, silentTicks: 0,
+      lostAt: 0, queue: [], ack: 0, silentTicks: 0, counted,
     };
     this.members.push(member);
     this.host ??= member;
     if (this.isRunning) this.dressUp();
+    if (this.state === 'match') this.countPlayer(member);
     this.announce();
     return member;
   }
@@ -163,6 +170,8 @@ export class Room {
     this.round++;
     this.state = 'match';
     for (const m of this.members) Object.assign(m, { ready: false, queue: [], ack: 0, silentTicks: 0 });
+    this.isCounted = false;
+    for (const m of this.present) this.countPlayer(m);
     this.dressUp();
     this.announce();
   }
@@ -199,6 +208,7 @@ export class Room {
     if (this.state === 'match' && match.phase === 'ended') {
       this.state = 'results';
       this.resultsAt = now;
+      if (this.isCounted) this.count('onlineFinished');
       this.broadcast({ t: 'stats', stats: match.stats });
       this.announce();
     }
@@ -241,6 +251,14 @@ export class Room {
   }
 
   // ---- Helpers -------------------------------------------------------------------------------
+
+  /** For the statistics: one more person plays in this match. */
+  private countPlayer(member: Member) {
+    if (!member.counted) return;
+    if (!this.isCounted) this.count('onlineStarted');
+    this.isCounted = true;
+    this.count('onlineJoins');
+  }
 
   private get present() {
     return this.members.filter((m) => m.connection);

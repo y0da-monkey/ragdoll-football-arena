@@ -61,7 +61,7 @@ const slider = (label: string, key: 'sensitivity' | 'volume', min: number, max: 
     }),
   );
 
-const toggle = (label: string, key: 'invertY' | 'shake' | 'muted') =>
+const toggle = (label: string, key: 'invertY' | 'shake' | 'muted' | 'counted') =>
   h(
     'label',
     { class: 'field toggle' },
@@ -138,6 +138,8 @@ export function settingsScreen(actions: Pick<MenuActions, 'back'>) {
       (quality) => change({ quality }),
     ),
     toggle('Camera shake', 'shake'),
+    toggle('Count me in the statistics', 'counted'),
+    h('p', { class: 'note' }, 'They only add up visits and matches. Nobody can tell who you are.'),
   );
 }
 

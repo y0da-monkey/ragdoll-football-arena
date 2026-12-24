@@ -11,7 +11,8 @@ export const PROTOCOL = 3;
 export const MAX_NAME = 14;
 
 export type ClientMessage =
-  | { t: 'hello'; v: number; name: string; look: number; token?: string }
+  /** `uncounted` is for people who switched the statistics off. */
+  | { t: 'hello'; v: number; name: string; look: number; token?: string; uncounted?: boolean }
   | { t: 'create' }
   | { t: 'join'; code: string }
   | { t: 'quick' }

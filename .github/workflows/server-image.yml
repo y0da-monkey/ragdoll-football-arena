@@ -1,0 +1,27 @@
+name: Check the server image
+
+# Builds the same Docker image as the host and tries it out, because a broken one would take online play down.
+on:
+  push:
+    paths: [Dockerfile, package-lock.json, 'server/**', 'shared/**', '.github/workflows/server-image.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t server .
+      - name: Count something, restart, and see whether it is still there
+        run: |
+          docker run -d --name server -p 8080:8080 -v statistics:/data -e RAILWAY_VOLUME_MOUNT_PATH=/data server
+          curl -sS --retry 20 --retry-all-errors --retry-delay 1 http://localhost:8080/health
+          curl -fsS -X POST -H 'Origin: https://y0da-monkey.github.io' --data visitors http://localhost:8080/count
+          docker restart server
+          curl -sS --retry 20 --retry-all-errors --retry-delay 1 http://localhost:8080/stats | tee stats.json
+          grep -q '"saved":true' stats.json
+          grep -q '"visitors":1' stats.json
+          test "$(docker exec server stat -c %U /proc/1)" = node # and not root

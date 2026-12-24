@@ -1,6 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import type { IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
+import type { Count, Counter } from '../shared/net/statistics.ts';
 import { homeOf } from './Lobby.ts';
 import type { ServerOptions, Status } from './server.ts';
 
@@ -11,6 +12,9 @@ export interface HelperJob {
   index: number;
   count: number;
 }
+
+/** What a helper tells the main process: how busy it is, once a second, and whenever there is something to count. */
+export type HelperReport = { status: Status } | { count: Counter };
 
 export interface HelperOptions {
   /** How many helpers there may be: one less than the processor cores to use. */
@@ -71,7 +75,7 @@ export class Helpers {
   /** Whether a helper is on its way already, or not wanted any more because the server is closing. */
   private starting = false;
 
-  constructor(private readonly how: HelperOptions, private readonly options: ServerOptions) {
+  constructor(private readonly how: HelperOptions, private readonly options: ServerOptions, private readonly count: Count) {
     this.main = new Worker(null, how.from);
   }
 
@@ -123,10 +127,11 @@ export class Helpers {
       env: { ...process.env, HELPER: JSON.stringify(job) },
     });
     const worker = new Worker(child);
-    child.on('message', (status: Status) => {
+    child.on('message', (report: HelperReport) => {
+      if ('count' in report) return this.count(report.count);
       if (!this.helpers[at]) this.starting = false; // the first report means that it is ready
       this.helpers[at] = worker;
-      worker.status = status;
+      worker.status = report.status;
     });
     child.on('exit', () => {
       if (!this.helpers[at]) this.starting = false;
