@@ -136,7 +136,7 @@ class Trail {
     g.setIndex(index);
     this.mesh = new THREE.Mesh(
       g,
-      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0 }),
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, opacity: 0 }),
     );
     this.mesh.frustumCulled = false;
   }

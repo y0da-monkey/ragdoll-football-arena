@@ -26,6 +26,7 @@ export class ArenaView {
   readonly group = new THREE.Group();
   private readonly walls: FadingWall[] = [];
   private readonly nets = [0, 1].map(() => ({ uBulge: { value: 0 }, kick: 0, time: 99 }));
+  private readonly needles: THREE.BufferGeometry[] = [];
 
   constructor() {
     const table = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshLambertMaterial({ map: planks() }));
@@ -41,6 +42,9 @@ export class ArenaView {
 
     // Neighbouring walls share a corner needle; only walls that start at a goal mouth need both ends.
     for (const w of WALLS) this.addWall(wallFrame(w), Math.abs(w.az) === G);
+    const needles = new THREE.Mesh(merge(this.needles), cloth({}, 0.3));
+    needles.castShadow = true;
+    this.group.add(needles);
     this.addGoal(-1);
     this.addGoal(1);
   }
@@ -72,16 +76,16 @@ export class ArenaView {
     const wood = new THREE.MeshLambertMaterial({ color: COLORS.woodDark, transparent: true });
     const face = new THREE.MeshLambertMaterial({ map: ruler(f.length), transparent: true });
     const tapeMat = new THREE.MeshLambertMaterial({ map: measuringTape(f.length), transparent: true });
-    const netting = new THREE.MeshLambertMaterial({
-      map: tulle(f.length * 2.2, (FENCE_TOP - WALL_HEIGHT) * 2.2),
-      transparent: true,
-      opacity: 0.34,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
+    const netting = fencing(f.length * 2.2, (FENCE_TOP - WALL_HEIGHT) * 2.2);
 
     const wall = new THREE.Group();
-    const board = new THREE.Mesh(new THREE.BoxGeometry(f.length + 0.14, WALL_HEIGHT, 0.34), [wood, wood, wood, wood, face, face]);
+    wall.position.set(f.midX, 0, f.midZ);
+    wall.rotation.y = f.angle;
+    wall.updateMatrix();
+    // The ruler is printed on the front and back; the four narrow sides are bare wood.
+    const box = new THREE.BoxGeometry(f.length + 0.14, WALL_HEIGHT, 0.34);
+    box.groups = [{ start: 0, count: 24, materialIndex: 0 }, { start: 24, count: 12, materialIndex: 1 }];
+    const board = new THREE.Mesh(box, [wood, face]);
     board.position.set(0, WALL_HEIGHT / 2, 0.17);
     const tape = new THREE.Mesh(new THREE.BoxGeometry(f.length + 0.2, 0.09, 0.5), tapeMat);
     tape.position.set(0, WALL_HEIGHT + 0.04, 0.17);
@@ -92,23 +96,15 @@ export class ArenaView {
     // Knitting needles hold the fence up.
     const posts = Math.max(1, Math.round(f.length / 4));
     const pins = ['#ff7ab8', COLORS.tape, '#7fe0c2', '#c79bff'];
-    const needles = new THREE.Mesh(
-      merge(
-        Array.from({ length: posts + (bothEnds ? 1 : 0) }, (_, i) => {
-          const x = -f.length / 2 + (f.length * i) / posts;
-          return [
-            piece(new THREE.CylinderGeometry(0.06, 0.06, FENCE_TOP + 0.1, 6), '#f3e6ff', { at: [x, FENCE_TOP / 2, 0.17] }),
-            piece(new THREE.IcosahedronGeometry(0.2, 1), pins[i % pins.length], { at: [x, FENCE_TOP + 0.2, 0.17] }),
-          ];
-        }).flat(),
-      ),
-      cloth({}, 0.3),
-    );
-    needles.castShadow = true;
+    for (let i = 0; i < posts + (bothEnds ? 1 : 0); i++) {
+      const x = -f.length / 2 + (f.length * i) / posts;
+      this.needles.push(
+        piece(new THREE.CylinderGeometry(0.06, 0.06, FENCE_TOP + 0.1, 6), '#f3e6ff', { at: [x, FENCE_TOP / 2, 0.17] }).applyMatrix4(wall.matrix),
+        piece(new THREE.IcosahedronGeometry(0.2, 1), pins[i % pins.length], { at: [x, FENCE_TOP + 0.2, 0.17] }).applyMatrix4(wall.matrix),
+      );
+    }
 
-    wall.add(board, tape, fence, needles);
-    wall.position.set(f.midX, 0, f.midZ);
-    wall.rotation.y = f.angle;
+    wall.add(board, tape, fence);
     this.group.add(wall);
     this.walls.push({
       materials: [wood, face, tapeMat, netting],
@@ -157,15 +153,16 @@ export class ArenaView {
       });
       material.onBeforeCompile = (shader) => {
         shader.uniforms.uBulge = uniform;
+        shader.uniforms.uDepth = { value: bulge };
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float uBulge;')
+          .replace('#include <common>', '#include <common>\nuniform float uBulge; uniform float uDepth;')
           .replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
-             transformed.z += ${bulge.toFixed(2)} * uBulge * sin(uv.x * PI) * sin(uv.y * PI);`,
+             transformed.z += uDepth * uBulge * sin(uv.x * PI) * sin(uv.y * PI);`,
           );
       };
-      material.customProgramCacheKey = () => `net-${bulge}`;
+      material.customProgramCacheKey = () => 'net';
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h, 10, 6), material);
       mesh.castShadow = true;
       return mesh;
@@ -184,13 +181,7 @@ export class ArenaView {
     goal.add(back, roof, left, right);
 
     // Fence above the crossbar.
-    const netting = new THREE.MeshLambertMaterial({
-      map: tulle(G * 4.4, 3.2),
-      transparent: true,
-      opacity: 0.34,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
+    const netting = fencing(G * 4.4, 3.2);
     const above = new THREE.Mesh(new THREE.PlaneGeometry(G * 2, FENCE_TOP - GH - 0.3), netting);
     above.position.set(0, (FENCE_TOP + GH + 0.3) / 2, 0.17);
     goal.add(above);
@@ -199,6 +190,17 @@ export class ArenaView {
     this.group.add(goal);
   }
 }
+
+/** The see-through material of the fence, with its pattern repeated so many times across and up. */
+const fencing = (across: number, up: number) =>
+  new THREE.MeshLambertMaterial({
+    map: tulle(across, up),
+    transparent: true,
+    opacity: 0.34,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    forceSinglePass: true, // a flat sheet looks the same, and two passes set its shader up again twice per picture
+  });
 
 /** A six-sided pencil standing along y, tip up. */
 function pencil(length: number, color: string, place: { at: [number, number, number]; rot?: [number, number, number] }) {
@@ -252,7 +254,7 @@ function markings() {
     sew(arc(s * (L - 5), 0, 1.9, s > 0 ? Math.PI / 2 : -Math.PI / 2, s > 0 ? Math.PI * 1.5 : Math.PI / 2, 8));
   }
 
-  const dash = new THREE.CapsuleGeometry(0.075, 0.4, 3, 7).rotateZ(Math.PI / 2).scale(1, 0.55, 1);
+  const dash = new THREE.CapsuleGeometry(0.075, 0.4, 2, 6).rotateZ(Math.PI / 2).scale(1, 0.55, 1);
   const mesh = new THREE.InstancedMesh(dash, new THREE.MeshLambertMaterial({ color: COLORS.thread, emissive: '#6b5c4a' }), spots.length);
   const m = new THREE.Matrix4();
   spots.forEach((s, i) => mesh.setMatrixAt(i, m.makeRotationY(s.angle).setPosition(s.x, 0.02, s.z)));

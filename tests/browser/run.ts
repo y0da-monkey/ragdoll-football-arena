@@ -70,6 +70,43 @@ async function step(name: string, run: () => Promise<void>) {
 }
 
 try {
+  await step('smooth: nothing is made ready in the middle of a match, and the picture stays light', async () => {
+    const page = await open('', { width: 320, height: 180 });
+    const made = () =>
+      page.evaluate(() => {
+        const { memory, programs } = app.world.stage.renderer.info;
+        return { shaders: programs!.length, textures: memory.textures, shapes: memory.geometries };
+      });
+    const play = (seconds: number) =>
+      page.evaluate((ticks) => {
+        for (let i = 0; i < ticks; i++) {
+          app.advance(1 / 60);
+          if (i % 12 === 0) app.world.stage.render();
+        }
+      }, seconds * 60);
+    await page.evaluate(() => {
+      app.manual = true;
+      delete (app.world.stage as { render?: unknown }).render; // this one is about drawing, so really draw
+      app.startOffline();
+    });
+    await play(0.2);
+    const ready = await made();
+    await play(3.5); // the countdown is over
+    await page.evaluate(() => {
+      const { ball } = app.game.session.match;
+      ball.place(18.5, 0);
+      ball.launch({ x: 25, y: 0, z: 0 });
+    });
+    await play(1);
+    assert.equal(await page.evaluate(() => app.game.session.match.score[0]), 1, 'the shot goes in');
+    await play(18); // celebration, the next kick-off, tackles and shots by the AI
+    assert.deepEqual(await made(), ready, 'the first kick, fall or goal would hold up the picture');
+    const { calls, triangles } = await page.evaluate(() => app.world.stage.renderer.info.render);
+    assert.ok(calls <= 130, `${calls} draw calls`);
+    assert.ok(triangles <= 330_000, `${triangles} triangles`);
+    await page.close();
+  });
+
   const solo = await open();
 
   await step('offline: start from the menu, run, shoot, pause and resume', async () => {

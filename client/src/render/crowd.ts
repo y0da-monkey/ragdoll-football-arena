@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ARENA } from '../../../shared/tuning.ts';
 import { merge, piece } from './geometry.ts';
 import { COLORS, TEAMS } from './palette.ts';
@@ -75,7 +76,7 @@ export class Crowd {
 
   private addPomPoms(seats: { x: number; y: number; z: number; yaw: number }[]) {
     // Push every corner in or out a little: a low-poly ball becomes a fluffy one.
-    const fluff = new THREE.IcosahedronGeometry(0.5, 2);
+    const fluff = mergeVertices(new THREE.IcosahedronGeometry(0.5, 2));
     const pos = fluff.attributes.position;
     const v = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
@@ -83,18 +84,17 @@ export class Crowd {
       v.multiplyScalar(0.9 + rand(Math.round(v.x * 50) + Math.round(v.y * 50) * 7 + Math.round(v.z * 50) * 13) * 0.24);
       pos.setXYZ(i, v.x, v.y, v.z);
     }
-    fluff.computeVertexNormals();
     const pom = merge([
       piece(fluff, '#ffffff', { at: [0, 0.48, 0] }),
       ...[-1, 1].flatMap((s) => [
-        piece(new THREE.SphereGeometry(0.13, 8, 6), '#fffdf7', { at: [s * 0.17, 0.62, 0.42] }),
-        piece(new THREE.SphereGeometry(0.075, 6, 5), '#150a1e', { at: [s * 0.17, 0.62, 0.53] }),
+        piece(new THREE.SphereGeometry(0.13, 7, 4), '#fffdf7', { at: [s * 0.17, 0.62, 0.42] }),
+        piece(new THREE.SphereGeometry(0.075, 5, 4), '#150a1e', { at: [s * 0.17, 0.62, 0.53] }),
       ]),
     ]);
 
     const phases = new Float32Array(seats.length).map((_, i) => rand(i + 0.5) * Math.PI * 2);
     pom.setAttribute('phase', new THREE.InstancedBufferAttribute(phases, 1));
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader

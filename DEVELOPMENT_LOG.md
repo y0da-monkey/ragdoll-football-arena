@@ -135,7 +135,7 @@ minutes apart.
   measured the same at that moment, so the difference to the 76% and 79% above comes from the test computer.
 - **Remaining limitations:** Not tested so far: Firefox, Safari, real phones, and playing over the real internet.
 
-## 24 December 2026, 04:30: Rehearsing the server's move to a host
+## 24 December 2026, 04:24: Rehearsing the server's move to a host
 
 - **Work and features:** No new code.
 - **Bugs found and fixed:** None.

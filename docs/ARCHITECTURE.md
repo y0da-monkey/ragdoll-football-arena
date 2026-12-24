@@ -133,6 +133,21 @@ formulas and springs in [`dollAnimator.ts`](../client/src/render/dollAnimator.ts
 
 In the menus a dashed line of stitching means "you can press this".
 
+### Keeping it smooth
+
+At 60 pictures a second there are 16.7 milliseconds for each one. A laptop without a separate graphics card has
+little to spare, so:
+
+- **Few things to draw.** Every object costs time, however small it is. A doll is one shape with eleven bones, and
+  whatever never moves on its own is joined with its neighbours. The browser test fails if a picture takes more
+  than 130 separate draw calls.
+- **Nothing new in the middle of a match.** The first time something is shown, the graphics card has to get it
+  ready, and the game stops for that long. So [`Stage.prepare`](../client/src/render/stage.ts) draws everything once
+  when a match starts, hidden things too.
+- **"Auto" graphics only goes down.** [`StutterWatch`](../client/src/render/StutterWatch.ts) counts skipped pictures. If
+  more than one in ten is missing, the picture gets simpler. An earlier version also went back up. On some laptops it
+  would have switched back and forth all the time, and each switch stops the game for a moment.
+
 Sounds are soft tones made in [`Sound.ts`](../client/src/audio/Sound.ts). There are no audio files.
 
 ## Decisions and their price

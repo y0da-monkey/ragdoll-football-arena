@@ -13,7 +13,9 @@ const quat = new THREE.Quaternion();
 
 /** Move a shape into place and dye it one colour, ready to be sewn together with `merge`. */
 export function piece(geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation, place: Placement = {}) {
-  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  const g = geometry.clone();
+  // `merge` wants all pieces with an index or none. With one, corners that triangles share are only worked out once.
+  if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
   const [x, y, z] = place.at ?? [0, 0, 0];
   const [rx, ry, rz] = place.rot ?? [0, 0, 0];
   const s = place.scale ?? 1;
@@ -62,17 +64,16 @@ export function stitches(
  */
 export function cloth(options: THREE.MeshLambertMaterialParameters = {}, fuzz = 0.55) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...options });
-  if (fuzz > 0) {
-    material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.5);
-         outgoingLight += (diffuseColor.rgb * 0.7 + 0.12) * rim * ${fuzz.toFixed(2)};
-         #include <opaque_fragment>`,
-      );
-    };
-    material.customProgramCacheKey = () => `cloth-${fuzz}`;
-  }
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.fuzz = { value: fuzz };
+    shader.fragmentShader = `uniform float fuzz;\n${shader.fragmentShader}`.replace(
+      '#include <opaque_fragment>',
+      `float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.5);
+       outgoingLight += (diffuseColor.rgb * 0.7 + 0.12) * rim * fuzz;
+       #include <opaque_fragment>`,
+    );
+  };
+  material.customProgramCacheKey = () => 'cloth'; // one shader for all cloth, however fuzzy
   return material;
 }
 
@@ -105,5 +106,6 @@ export function discard(root: THREE.Object3D) {
       material.dispose();
     }
     if (node instanceof THREE.InstancedMesh) node.dispose();
+    if (node instanceof THREE.SkinnedMesh) node.skeleton.dispose();
   });
 }

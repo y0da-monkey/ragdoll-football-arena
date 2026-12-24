@@ -23,6 +23,11 @@ export const clockText = (seconds: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+/** Even writing the same text again makes the browser lay it out and paint it again, 60 times a second. */
+const write = (node: HTMLElement, text: string) => {
+  if (node.textContent !== text) node.textContent = text;
+};
+
 /** Everything drawn on top of the match: score, clock, crosshair, name tags and announcements. */
 export class Hud {
   readonly root: HTMLElement;
@@ -76,15 +81,15 @@ export class Hud {
 
   update(view: MatchView, camera: THREE.PerspectiveCamera, connected: boolean) {
     const { match, localId, ping } = this.session;
-    this.scores.forEach((s, i) => (s.textContent = String(match.score[i])));
-    this.clock.textContent = clockText(match.clock);
+    this.scores.forEach((s, i) => write(s, String(match.score[i])));
+    write(this.clock, clockText(match.clock));
     this.clock.classList.toggle('urgent', match.phase === 'playing' && match.clock <= 10);
     const total = match.goldenGoal ? MATCH.goldenGoal : match.duration;
     this.tape.style.transform = `translateX(${(match.clock / total - 1) * 100}%)`;
     this.root.classList.toggle('golden', match.goldenGoal);
 
     if (match.phase === 'kickoff') this.countDown(Math.ceil(MATCH.kickoffCountdown - match.phaseTime));
-    this.net.textContent = ping === null ? '' : connected ? `${Math.round(ping)} ms` : 'Reconnecting…';
+    write(this.net, ping === null ? '' : connected ? `${Math.round(ping)} ms` : 'Reconnecting…');
     this.net.classList.toggle('bad', !connected || (ping ?? 0) > 180);
 
     if (localId !== null) {

@@ -10,14 +10,13 @@ import { Input } from './input/Input.ts';
 import { isTouchDevice, TouchControls } from './input/Touch.ts';
 import { LOOKS } from './render/looks.ts';
 import type { Quality } from './render/stage.ts';
+import { StutterWatch } from './render/StutterWatch.ts';
 import { describeServer, hasServer, NetClient, type NetProblem } from './net/NetClient.ts';
 import { OnlineSession } from './net/OnlineSession.ts';
 import { h } from './ui/dom.ts';
 import { homeScreen, pauseScreen, resultScreen, type MenuActions } from './ui/menus.ts';
 import { joinScreen, LobbyScreen, nameScreen, problemScreen, QueueScreen, waitScreen } from './ui/onlineMenus.ts';
 import { Screens } from './ui/Screens.ts';
-
-const LEVELS: Quality[] = ['low', 'medium', 'high'];
 
 /** Ties the pieces together: which match is running, which screen is showing, and the frame loop. */
 export class App {
@@ -39,8 +38,7 @@ export class App {
   private readonly rematchNote = h('p', { class: 'note centred' });
   private inMenu = true;
   private quality: Quality = 'medium';
-  private slowness = 0;
-  private frames = 0;
+  private readonly stutter = new StutterWatch();
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
     this.ui = ui;
@@ -220,6 +218,7 @@ export class App {
     this.game?.dispose();
     this.touch.root.remove();
     this.game = new Game(session, this.world, this.input, this.sound);
+    this.world.stage.prepare();
   }
 
   private pause() {
@@ -252,16 +251,15 @@ export class App {
     if (quality === this.quality) return;
     this.quality = quality;
     this.world.stage.setQuality(quality);
+    this.world.stage.prepare();
   }
 
-  /** On "auto", trade looks for speed when frames take too long, and the other way round when there is time to spare. */
+  /**
+   * On "auto", make the picture simpler when it stutters. Never fancier again: every change holds the game up
+   * for a moment, and the stutter would only come back.
+   */
   private watchSpeed(dt: number) {
     if (settings.quality !== 'auto' || document.hidden || dt > 0.5) return;
-    this.slowness += (dt * 1000 - this.slowness) * 0.03;
-    if (++this.frames < 150) return;
-    const level = LEVELS.indexOf(this.quality);
-    if (this.slowness > 25 && level > 0) this.applyQuality(LEVELS[level - 1]);
-    else if (this.slowness < 17.5 && level < 2 && !isTouchDevice) this.applyQuality(LEVELS[level + 1]);
-    this.frames = 0;
+    if (this.stutter.notice(dt) && this.quality !== 'low') this.applyQuality(this.quality === 'high' ? 'medium' : 'low');
   }
 }

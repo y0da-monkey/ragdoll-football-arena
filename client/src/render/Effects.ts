@@ -53,6 +53,8 @@ class Particles {
   }
 
   update(dt: number) {
+    this.mesh.visible = this.items.some((p) => p.age < p.life);
+    if (!this.mesh.visible) return;
     this.items.forEach((p, i) => {
       p.age += dt;
       let size = 0;
@@ -96,7 +98,7 @@ export class Effects {
     }
     tuft.computeVertexNormals();
     this.cotton = new Particles(piece(tuft, '#fff'), 150, 3, 2.6, 0.1);
-    this.buttons = new Particles(buttonGeometry('#ffffff'), 130, 13, 0.5, 0.45);
+    this.buttons = new Particles(buttonGeometry('#ffffff', 8), 130, 13, 0.5, 0.45);
 
     const points = Array.from({ length: 24 }, (_, i) => {
       const a = (i / 24) * Math.PI * 2;

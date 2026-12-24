@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BONES } from '../../../shared/sim/skeleton.ts';
 import type { Team } from '../../../shared/sim/types.ts';
 import { dollGeometry } from './dollParts.ts';
-import { cloth } from './geometry.ts';
+import { cloth, merge } from './geometry.ts';
 import { LOOKS } from './looks.ts';
 import { COLORS } from './palette.ts';
 import { painted, weave } from './textures.ts';
@@ -31,22 +31,25 @@ let clothMaterial: THREE.Material | undefined;
 /** The visible stitched character. It has no opinions about movement: give it a pose and it takes it. */
 export class Doll {
   readonly root = new THREE.Group();
-  readonly bones: THREE.Mesh[];
+  private readonly bones = BONES.map(() => new THREE.Bone());
 
   constructor(look: number, team: Team, shirtNumber: number) {
     clothMaterial ??= cloth({ map: weave([7, 7]) }, 0.6);
-    const parts = dollGeometry(LOOKS[look % LOOKS.length], team);
-    this.bones = parts.map((geometry) => {
-      const mesh = new THREE.Mesh(geometry, clothMaterial);
-      mesh.castShadow = mesh.receiveShadow = true;
-      return mesh;
-    });
     BONES.forEach((bone, i) => {
       if (bone.parent < 0) return this.root.add(this.bones[i]);
       const from = BONES[bone.parent].joint;
       this.bones[i].position.set(bone.joint[0] - from[0], bone.joint[1] - from[1], bone.joint[2] - from[2]);
       return this.bones[bone.parent].add(this.bones[i]);
     });
+
+    // All parts in one mesh, each following its own bone: one thing to draw per doll instead of eleven.
+    const parts = dollGeometry(LOOKS[look % LOOKS.length], team).map((part, i) => followBone(part, i));
+    const body = new THREE.SkinnedMesh(merge(parts), clothMaterial);
+    body.castShadow = body.receiveShadow = true;
+    // Every part is modelled around its own joint, so no bone needs an offset.
+    body.bind(new THREE.Skeleton(this.bones, BONES.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+    body.boundingSphere = new THREE.Sphere(this.bones[0].position, 1.5); // moves along with the pelvis
+    this.root.add(body);
     this.bones[1].add(shirtPrint(String(shirtNumber), -1), shirtPrint('', 1));
   }
 
@@ -54,6 +57,14 @@ export class Doll {
     this.bones[0].position.copy(pose.pelvis);
     this.bones.forEach((bone, i) => bone.quaternion.copy(pose.turns[i]));
   }
+}
+
+function followBone(part: THREE.BufferGeometry, bone: number) {
+  const g = part.clone(); // both arms and both legs share one shape
+  const slots = g.attributes.position.count * 4;
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(slots).fill(bone), 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(slots).fill(0.25), 4));
+  return g;
 }
 
 /** A curved label sewn to the shirt: the number on the back, a button badge on the front. */

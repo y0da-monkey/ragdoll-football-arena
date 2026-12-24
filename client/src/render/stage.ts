@@ -73,6 +73,24 @@ export class Stage {
   render() {
     this.renderer.render(this.scene, this.camera);
   }
+
+  /**
+   * Draw everything once, also what is hidden or out of view. A graphics card needs a moment to get ready for each
+   * new thing, and that moment must not come in the middle of a match.
+   */
+  prepare() {
+    const before: [THREE.Object3D, boolean, boolean][] = [];
+    this.scene.traverse((o) => {
+      before.push([o, o.visible, o.frustumCulled]);
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    this.render();
+    for (const [o, visible, culled] of before) {
+      o.visible = visible;
+      o.frustumCulled = culled;
+    }
+  }
 }
 
 /** A dusky room far out of focus: a gradient with soft round lights in it. */

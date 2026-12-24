@@ -65,6 +65,7 @@ function deskLamp(x: number, z: number) {
       opacity: 0.4,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true, // adding up light works in any order
       blending: THREE.AdditiveBlending,
       fog: false,
     }),
@@ -152,12 +153,12 @@ function pincushion(x: number, z: number) {
 }
 
 /** A giant coat button lying flat. Shared with the goal confetti. */
-export function buttonGeometry(color: string) {
+export function buttonGeometry(color: string, sides = 20) {
   const holes = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   return merge([
-    piece(new THREE.CylinderGeometry(1, 1, 0.22, 20), color),
-    piece(new THREE.TorusGeometry(0.88, 0.14, 6, 20), color, { at: [0, 0.1, 0], rot: [Math.PI / 2, 0, 0] }),
-    ...holes.map(([x, z]) => piece(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 8), COLORS.ink, { at: [x * 0.27, 0.125, z * 0.27] })),
+    piece(new THREE.CylinderGeometry(1, 1, 0.22, sides), color),
+    piece(new THREE.TorusGeometry(0.88, 0.14, 6, sides), color, { at: [0, 0.1, 0], rot: [Math.PI / 2, 0, 0] }),
+    ...holes.map(([x, z]) => piece(new THREE.CylinderGeometry(0.13, 0.13, 0.03, sides / 2), COLORS.ink, { at: [x * 0.27, 0.125, z * 0.27] })),
   ]);
 }
 
