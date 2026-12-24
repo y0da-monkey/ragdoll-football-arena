@@ -55,10 +55,9 @@ On [render.com](https://render.com), choose **New → Blueprint** and pick this 
 
 ### Tell the website where the server is
 
-1. In the GitHub repository: **Settings → Secrets and variables → Actions → Variables → New repository variable**.
-   Name it `SERVER_URL`, with the address of your server as the value, starting with `wss://`:
-   for example `wss://something.up.railway.app`.
-2. **Actions → Test and publish the website → Run workflow.**
+The address is in [`website.yml`](../.github/workflows/website.yml), after `VITE_SERVER_URL`. It starts with `wss://`. Change
+it there and push. To try another server without a commit, set the repository variable `SERVER_URL` instead (**Settings →
+Secrets and variables → Actions → Variables**), then **Actions → Test and publish the website → Run workflow.**
 
 The menu then says how many people are playing.
 

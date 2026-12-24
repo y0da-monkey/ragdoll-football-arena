@@ -142,3 +142,10 @@ minutes apart.
 - **Tested:** Installed and built the server in an empty folder with the same commands as the `Dockerfile`, then ran only the finished
   file. It answers, lets the game's website in, and turns other websites away. Docker itself was not available for this test.
 - **Remaining limitations:** The server still needs a host.
+
+## 24 December 2026, 04:27: The server goes online
+
+- **Work and features:** Noel put the server on Railway. The website now connects to it, so Play finds real people.
+- **Bugs found and fixed:** None.
+- **Tested:** The server answers over the internet. See the next entry for playing on it.
+- **Remaining limitations:** Not yet measured how many players it can hold there.

@@ -47,8 +47,9 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          # Settings > Secrets and variables > Actions > Variables
-          VITE_SERVER_URL: ${{ vars.SERVER_URL }}
+          # The multiplayer server. To use another one without touching this file, set SERVER_URL under
+          # Settings > Secrets and variables > Actions > Variables.
+          VITE_SERVER_URL: ${{ vars.SERVER_URL || 'wss://ragdoll-football-server-production.up.railway.app' }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
