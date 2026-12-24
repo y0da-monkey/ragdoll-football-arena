@@ -46,7 +46,30 @@ try {
   assert.ok(Math.abs(a.clock - b.clock) < 1, `clocks should agree: ${a.clock} and ${b.clock}`);
   const apart = Math.hypot(a.spots[a.id].x - b.spots[a.id].x, a.spots[a.id].z - b.spots[a.id].z);
   assert.ok(apart < 1.5, `both should see the first player in the same place, but they are ${apart.toFixed(1)} m apart`);
-  console.log(`::notice title=Live game works::Two browsers met in match ${a.code}. Ping ${Math.round(a.ping)} and ${Math.round(b.ping)} ms, their views are ${apart.toFixed(2)} m apart.`);
+
+  // Shots by others arrive late. The ball has to fly to where it is by now, not jump there.
+  const fastest = await pages[0].evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const { view, session } = app.game;
+        const end = performance.now() + 25_000;
+        let last = { x: 0, y: 0, z: 0, at: 0 };
+        let top = 0;
+        const timer = setInterval(() => {
+          const now = { ...view.ball.pos, at: performance.now() };
+          if (session.match.phase !== 'playing') last.at = 0;
+          else if (now.at - last.at < 50) return;
+          else if (last.at) top = Math.max(top, Math.hypot(now.x - last.x, now.y - last.y, now.z - last.z) / ((now.at - last.at) / 1000));
+          if (session.match.phase === 'playing') last = now;
+          if (now.at < end) return;
+          clearInterval(timer);
+          resolve(top);
+        }, 10);
+      }),
+  );
+  assert.ok(fastest < 75, `the ball seemed to move at ${fastest.toFixed(0)} m/s, so it must have jumped`);
+  const ping = `Ping ${Math.round(a.ping)} and ${Math.round(b.ping)} ms`;
+  console.log(`::notice title=Live game works::Two browsers met in match ${a.code}. ${ping}, their views are ${apart.toFixed(2)} m apart. In 25 seconds the ball never looked faster than ${fastest.toFixed(0)} m/s.`);
 } finally {
   await browser.close();
 }

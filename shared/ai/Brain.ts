@@ -211,7 +211,10 @@ export class Brain {
     input.sprint = distance(me.pos, ahead) > 3 && this.skill.sprint > 0.4;
   }
 
-  /** Throw a tackle when whoever has the ball comes within range. The last man cannot afford to wait. */
+  /**
+   * Throw a tackle when whoever has the ball comes within range. The last man cannot afford to wait for a good moment,
+   * and nobody has to wait for somebody who just stands there.
+   */
   private diveIn(s: Situation, input: PlayerInput) {
     const { me, match } = s;
     const carrier = this.foesOf(s).find((f) => f.hasBall);
@@ -220,7 +223,8 @@ export class Brain {
     const gap = distance(me.pos, ahead);
     const towards = dirToYaw(ahead.x - me.pos.x, ahead.z - me.pos.z);
     const lastMan = s.role === 'anchor' && distance(match.ball.pos, this.goalOf(me, false)) < 9;
-    if (gap > 3.1 || (!lastMan && (gap < 1 || Math.abs(wrapAngle(towards - me.yaw)) > 0.5))) return;
+    const wait = !lastMan && Math.hypot(carrier.vel.x, carrier.vel.z) > 1;
+    if (gap > 3.1 || (wait && (gap < 1 || Math.abs(wrapAngle(towards - me.yaw)) > 0.5))) return;
     if (this.random() > this.skill.tackle * (lastMan || carrier.charge > 0 ? 2 : 1)) return;
     input.moveX = Math.sin(towards);
     input.moveZ = Math.cos(towards);

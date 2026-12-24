@@ -66,6 +66,19 @@ test('a bot dives at opponents who run at it with the ball', () => {
   expect(log.some((e) => e.type === 'dive' && e.player === 0)).toBe(true);
 });
 
+test('somebody who just stands there with the ball soon loses it', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    match = new Match();
+    match.startPlay();
+    bots = new Bots(match, 'normal', seed);
+    match.players[0].place(-5, 0, EAST);
+    match.ball.place(-4, 0);
+    let kept = 0;
+    play(15, [1, 2, 3, 4, 5], () => (kept += match.ball.owner === 0 ? 1 / TICK_RATE : 0));
+    expect(kept, `match ${seed}`).toBeLessThan(7);
+  }
+});
+
 test('nobody can simply sprint through a whole team with the ball, though it gets easier on easy', () => {
   const goalsFrom30Runs = (difficulty: 'easy' | 'normal' | 'hard') => {
     let goals = 0;

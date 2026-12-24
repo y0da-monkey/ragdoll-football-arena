@@ -197,3 +197,13 @@ minutes apart.
 - **Tested:** 119 automated tests. In the same simulation there are no jumps any more, and the ball never looks faster than 46 m/s (a hard shot flies
   at up to 32).
 - **Remaining limitations:** Shots by others still arrive late. Only a server closer to the players helps against that.
+
+## 24 December 2026, 12:09: AI players no longer wait for people who stand still
+
+- **Why:** The live check now watches the ball for jumps, and in its first trial the ball hardly moved.
+- **Work and features:** AI players tackle somebody who just stands there with the ball.
+- **Bugs found and fixed:** The AI player who closes in stops 0.9 metres away but only tackled from 1 metre on. In 5 of 12 test matches a person who
+  did nothing kept the ball for more than 20 seconds, once for 53. Online, one person who walked away could have held up everybody.
+- **Tested:** 120 automated tests. In 18 matches with idle people, nobody kept the ball for longer than 3.7 seconds. Matches between AI players are as
+  before: 12.3 goals on easy, 6.3 on normal, 4.9 on hard.
+- **Remaining limitations:** Somebody who does nothing still takes up a place in the team.

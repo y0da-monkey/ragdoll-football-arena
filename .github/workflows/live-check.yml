@@ -26,6 +26,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Give the new version time to arrive on the website and the server
+        if: github.event_name == 'push'
+        run: sleep 150
       - run: npx tsx tests/browser/live.ts
 
   load:

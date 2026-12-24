@@ -111,6 +111,10 @@ built in and waits for a token:
 Pushing to `main` updates the website, and on Railway and Render also the server. The server says goodbye before
 it stops, and browsers reconnect, but the matches on it are over. So push when it is quiet.
 
+Railway can also be told to only restart the server for changes that matter to it. In the service, open **Settings → Build →
+Watch Paths** and add `/server/**`, `/shared/**`, `/Dockerfile`, `/package.json` and `/package-lock.json`
+([details](https://docs.railway.com/builds/build-configuration)). A new colour or a corrected text then ends nobody's match.
+
 When the format of the messages changes, raise `PROTOCOL` in `shared/net/messages.ts`. People with an old page open
 are then asked to reload.
 
