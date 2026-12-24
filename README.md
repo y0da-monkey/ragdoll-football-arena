@@ -72,7 +72,7 @@ Open the game in two browser windows and press Play in both, and they will find 
 | --- | --- |
 | `npm run dev` | The game, reloading whenever you save a file |
 | `npm run dev:server` | The multiplayer server on port 8080, restarting whenever you save |
-| `npm test` | 100 tests of the rules, the physics, the AI, the network code and the server |
+| `npm test` | 101 tests of the rules, the physics, the AI, the network code and the server |
 | `npm run test:browser` | Plays the real game in up to six real browsers. Run `npx playwright install chromium` once before |
 | `npm run loadtest -- 200` | Connects 200 simulated players to a server and measures how it copes |
 | `npm run typecheck` | Checks the types |
@@ -119,8 +119,8 @@ predicts the match and quietly corrects itself when news from the server arrives
 
 - Tested in Chromium only: automatically, and by hand on one Windows PC. Firefox, Safari and real phones have
   not been tried yet.
-- Lag was tested with simulated delays, not over the real internet.
-- One server process handles about 200 people at once. After that it stops opening new rooms.
+- Online play was tested over the internet by machines, not yet by people.
+- The server holds about 200 people on two processor cores. When it is full, Play starts a match against AI.
 - Rooms live in the server's memory, so restarting the server ends the matches on it.
 - There are no accounts, no chat and no ranking.
 - Names are checked for swear words in English only.

@@ -23,11 +23,12 @@ Any host that can run a Docker image or Node.js 22 and allows WebSockets will do
 | --- | --- | --- |
 | `PORT` | 8080 | Where it listens. Most hosts set this for you |
 | `ALLOWED_ORIGINS` | the address of this game's website (in the Dockerfile) | Websites that may connect, separated by commas. Empty allows every website |
-| `MAX_PLAYERS` | 300 | People at the same time |
-| `MAX_PER_ADDRESS` | 60 | Connections from one internet address. A whole school can share one |
+| `PROCESSES` | 2 | Processor cores to use at most. The second process starts when the first one gets busy |
+| `MAX_PLAYERS` | 300 | People at the same time, for each process |
+| `MAX_PER_ADDRESS` | 60 | Connections from one internet address, for each process. A whole school can share one |
 
-**Run exactly one copy.** Rooms live in the memory of the program, so two copies would not know about each
-other's rooms.
+**Run exactly one copy** (one "replica" or "instance"). It starts more processes by itself, but two copies would not know
+about each other's rooms.
 
 ### Railway
 
@@ -39,10 +40,14 @@ New accounts get a trial for 30 days with $5 of credit and no card
 2. Wait for the build. Railway finds the `Dockerfile` by itself.
 3. In the service, open **Settings → Networking** and press **Generate Domain**.
 4. In **Settings → Scale**, pick the region closest to most players, with one replica.
+5. In **Settings → Deploy**, turn on **Serverless**. The server then sleeps after about ten minutes without players and
+   costs nothing until the next visitor opens the website
+   ([details](https://docs.railway.com/deployments/serverless)).
 
-What it costs after the trial depends on use. A load test with 200 players used about 0.9 of a processor core,
-0.4 GB of memory and 4 GB of traffic an hour. At Railway's prices in December 2026 that is roughly $0.25 for every
-hour with 200 people in it, and almost nothing while nobody plays. Set a spending limit in the workspace settings.
+On 24 December 2026, 200 simulated players on four machines joined 40 rooms on this server over the internet. Everybody
+got all 20 updates a second and nobody was refused or dropped. The two processes were 76% and 61% busy, and the traffic
+was about 4 GB an hour. At Railway's prices at the time that is roughly $0.25 for every hour with 200 people in it, so the
+$5 of the trial last about 20 such hours. Set a spending limit in the workspace settings before you add a card.
 
 ### Render
 
@@ -64,8 +69,10 @@ The menu then says how many people are playing.
 ### Check that it works
 
 - `https://your-server/health` answers "Ragdoll Football Arena server is running."
-- `https://your-server/status` shows players, rooms and how busy it is. `load` is the share of a processor core in
-  use. Above 0.85 no new rooms are opened.
+- **Actions → Check the live game → Run workflow** lets two browsers meet on the real server and then sends 200 simulated
+  players. The results appear as notices on the page of the run. It uses the address in `live-check.yml`.
+- `https://your-server/status` shows players, rooms and how busy each process is. A `load` of 1 means that a processor core
+  is fully used. Above 0.85 a process opens no new rooms.
 - `SERVER=wss://your-server npm run loadtest -- 50 30` plays with 50 simulated people for 30 seconds. They all come
   from one internet address, so for more than 60, raise `MAX_PER_ADDRESS` for the length of the test.
 

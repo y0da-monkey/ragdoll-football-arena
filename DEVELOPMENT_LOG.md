@@ -145,7 +145,20 @@ minutes apart.
 
 ## 24 December 2026, 04:24: The server goes online
 
-- **Work and features:** Noel put the server on Railway. The website now connects to it, so Play finds real people.
+- **Work and features:** Noel put the server on Railway. The website now connects to it, so Play finds real people. A new check
+  in the Actions tab plays the published game from GitHub's machines.
 - **Bugs found and fixed:** None.
-- **Tested:** The server answers over the internet. See the next entry for playing on it.
-- **Remaining limitations:** Not yet measured how many players it can hold there.
+- **Tested:** Over the real internet: two browsers on a GitHub machine opened the website, pressed Play, and met in the same match
+  on the server (ping about 130 ms). Then 50 simulated players: 20 updates a second for each, nobody dropped.
+- **Remaining limitations:** The 50 players kept a processor core 47% busy. Railway's processors are about half as fast as the
+  one used for testing before, so there was only room for about 90 people.
+
+## 24 December 2026, 06:54: Room for 200
+
+- **Work and features:** A busy server starts a second process on another processor core. Events travel together with snapshots. The
+  server uses about 130 MB less memory.
+- **Bugs found and fixed:** The server could only ever use one processor core.
+- **Tested:** 101 automated tests. On the real server over the internet: 200 simulated players from four machines in 40 rooms. 20.0
+  updates a second for each, 99% of the gaps under 73 ms, nobody refused or dropped, processes 76% and 61% busy. The longest
+  single gap was 0.9 seconds.
+- **Remaining limitations:** Simulated players run about and tackle at random. Real people have not played on it yet.

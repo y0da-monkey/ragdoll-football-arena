@@ -117,6 +117,13 @@ whoever is limp, with each rotation packed into 32 bits. That comes to about 6 k
 - When the server is busy more than 85% of the time it opens no new rooms. A clear "full" for a few people is
   better than a slow match for everybody. The Play button starts a match against AI in that case.
 
+### More than one processor core
+
+A Node.js program can only use one processor core. [`helpers.ts`](../server/helpers.ts) lets a busy server use more: it
+starts the same program again and hands new connections over to it. Rooms live in the memory of one process, so
+people who belong together have to end up in the same one. The first letter of a room code says which one it is. For
+strangers it is simpler: everybody goes to the first process that still has room.
+
 ## The look
 
 All models are built from simple shapes in code ([`render/`](../client/src/render)), and textures are painted
@@ -138,7 +145,7 @@ Sounds are soft tones made in [`Sound.ts`](../client/src/audio/Sound.ts). There 
 | WebSockets | WebRTC | Works everywhere and is much simpler | One lost packet delays the ones behind it |
 | Everything in code, no model files | Blender and glTF | Small, original, easy to change | Complex shapes would be hard to make |
 | Plain HTML and CSS for menus | React | Little to learn, little to load | Updating the screen is done by hand |
-| One process, rooms in memory | Several servers and a database | Simple and cheap | About 200 people, and a restart ends matches |
+| Rooms in the memory of one machine | Several machines and a database | Simple and cheap | A restart ends matches, and one machine is the limit |
 
 ## Where to change what
 
