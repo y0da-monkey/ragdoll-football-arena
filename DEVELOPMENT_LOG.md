@@ -125,7 +125,7 @@ minutes apart.
 - **Tested:** 100 automated tests, and the browser test with three strangers who all press Play.
 - **Remaining limitations:** The server is not hosted yet, so on the website Play still means AI.
 
-## 24 December 2026, 04:25: Documentation
+## 24 December 2026, 04:22: Documentation
 
 - **Work and features:** README, architecture, deployment guide, a list of good first changes, and this log, written from the commit
   history and the test results.
@@ -134,3 +134,11 @@ minutes apart.
   fourth difficulty. Repeated the load test: 200 players use about 0.9 of a processor core. The version before the new dribbling
   measured the same at that moment, so the difference to the 76% and 79% above comes from the test computer.
 - **Remaining limitations:** Not tested so far: Firefox, Safari, real phones, and playing over the real internet.
+
+## 24 December 2026, 04:30: Rehearsing the server's move to a host
+
+- **Work and features:** No new code.
+- **Bugs found and fixed:** None.
+- **Tested:** Installed and built the server in an empty folder with the same commands as the `Dockerfile`, then ran only the finished
+  file. It answers, lets the game's website in, and turns other websites away. Docker itself was not available for this test.
+- **Remaining limitations:** The server still needs a host.
