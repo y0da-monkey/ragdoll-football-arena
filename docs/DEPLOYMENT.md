@@ -49,6 +49,10 @@ got all 20 updates a second and nobody was refused or dropped. The two processes
 was about 4 GB an hour. At Railway's prices at the time that is roughly $0.25 for every hour with 200 people in it, so the
 $5 of the trial last about 20 such hours. Set a spending limit in the workspace settings before you add a card.
 
+**When the trial ends** (after 30 days, or when the $5 are used up), Railway stops the server. To go on for free, choose the Free
+plan on the [plans page](https://railway.com/workspace/plans) and press **Redeploy**. It allows one processor core and half a gigabyte
+of memory, so set the variable `PROCESSES` to 1 there. That is enough for about 90 people. For more, there is the Hobby plan.
+
 ### Render
 
 The free plan costs nothing and asks for nothing, but it is slow (a tenth of a processor core, so about 25 players)
