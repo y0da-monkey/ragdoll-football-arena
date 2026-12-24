@@ -173,8 +173,9 @@ minutes apart.
   the graphics card. Texts on the screen were painted again in every picture although they had not changed.
 - **Tested:** 105 automated tests. The browser test now fails if anything new appears in the middle of a match, or if a picture takes more than
   130 draw calls. On Noel's PC, which has no separate graphics card, a picture took 21 to 23 ms in power-saving mode before and 12 ms right after.
-  Later measurements were between 12 and 20 ms, because Windows slows down windows that are not visible. One idea was dropped after measuring
-  it: drawing near things first made no difference.
+  Later measurements were 16 to 24 ms, because by then Windows had slowed down the whole window, which was not visible, so they cannot be
+  compared. On the development computer, a picture takes about a third less processor time, and 729 graphics commands instead of 1305. One idea
+  was dropped after measuring it: drawing near things first made no difference.
 - **Remaining limitations:** Measured per picture, not while somebody was playing. Players with a strong graphics card have to choose High by hand.
 
 ## 24 December 2026, 11:48: Statistics
@@ -202,7 +203,7 @@ minutes apart.
 
 - **Why:** The live check now watches the ball for jumps, and in its first trial the ball hardly moved.
 - **Work and features:** AI players tackle somebody who just stands there with the ball.
-- **Bugs found and fixed:** The AI player who closes in stops 0.9 metres away but only tackled from 1 metre on. In 5 of 12 test matches a person who
+- **Bugs found and fixed:** The AI player who closes in stops 0.9 metres away but only tackled from 1 metre on. In 6 of 12 test matches a person who
   did nothing kept the ball for more than 20 seconds, once for 53. Online, one person who walked away could have held up everybody.
 - **Tested:** 120 automated tests. In 18 matches with idle people, nobody kept the ball for longer than 3.7 seconds. Matches between AI players are as
   before: 12.3 goals on easy, 6.3 on normal, 4.9 on hard.
